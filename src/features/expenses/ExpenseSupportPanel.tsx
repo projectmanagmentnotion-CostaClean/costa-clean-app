@@ -1,4 +1,10 @@
-import type { ExpenseListItem } from './types'
+import { useEffect, useState, type FormEvent } from 'react'
+import { updateExpenseDocumentSupport } from './expenseApi'
+import type { ExpenseDocumentSupportStatus, ExpenseListItem } from './types'
+import {
+  expenseDocumentSupportStatuses,
+  getExpenseDocumentSupportStatusLabel,
+} from './types'
 import { ExpenseSupportFieldset } from './ExpenseSupportFieldset'
 
 interface ExpenseSupportPanelProps {
@@ -10,6 +16,56 @@ export function ExpenseSupportPanel({
   expense,
   onExpenseUpdated,
 }: ExpenseSupportPanelProps) {
+  const [documentSupportStatus, setDocumentSupportStatus] = useState<ExpenseDocumentSupportStatus>(
+    expense.document_support_status as ExpenseDocumentSupportStatus,
+  )
+  const [notes, setNotes] = useState(expense.notes ?? '')
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null)
+
+  useEffect(() => {
+    setDocumentSupportStatus(expense.document_support_status as ExpenseDocumentSupportStatus)
+    setNotes(expense.notes ?? '')
+    setSaveError(null)
+    setSaveSuccess(null)
+  }, [expense.id, expense.document_support_status, expense.notes])
+
+  const normalizedNotes = notes.trim() || null
+  const isDirty = documentSupportStatus !== expense.document_support_status || normalizedNotes !== (expense.notes?.trim() || null)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaveError(null)
+    setSaveSuccess(null)
+    setIsSaving(true)
+
+    try {
+      const result = await updateExpenseDocumentSupport(expense.id, {
+        documentSupportStatus,
+        notes: normalizedNotes,
+        expectedDocumentSupportStatus: expense.document_support_status as ExpenseDocumentSupportStatus,
+        expectedNotes: expense.notes,
+        expectedReceiptFilePath: expense.receipt_file_path,
+        expectedAttachmentCount: expense.attachment_count,
+      })
+
+      setSaveSuccess(result.changed_fields.length > 0
+        ? 'Estado documental y nota guardados con auditoría.'
+        : 'No había cambios que guardar.')
+
+      try {
+        await onExpenseUpdated()
+      } catch {
+        setSaveError('Los cambios se guardaron, pero la ficha no se pudo actualizar. Recarga el gasto para ver el estado vigente.')
+      }
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'No se pudo guardar el soporte documental.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   return (
     <section className="data-section cc-expense-surface">
       <div className="section-header page-header-actions">
@@ -25,6 +81,53 @@ export function ExpenseSupportPanel({
         documentSupportStatus={expense.document_support_status}
         onExpenseUpdated={onExpenseUpdated}
       />
+
+      <form className="form-grid" onSubmit={(event) => void handleSubmit(event)}>
+        <label className="form-field">
+          <span>Estado documental</span>
+          <select
+            value={documentSupportStatus}
+            onChange={(event) => {
+              setDocumentSupportStatus(event.target.value as ExpenseDocumentSupportStatus)
+              setSaveError(null)
+              setSaveSuccess(null)
+            }}
+            disabled={isSaving}
+          >
+            {expenseDocumentSupportStatuses.map((status) => (
+              <option key={status} value={status}>{getExpenseDocumentSupportStatusLabel(status)}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="form-field form-field-full">
+          <span>Notas del soporte</span>
+          <textarea
+            value={notes}
+            onChange={(event) => {
+              setNotes(event.target.value)
+              setSaveError(null)
+              setSaveSuccess(null)
+            }}
+            maxLength={2000}
+            rows={3}
+            disabled={isSaving}
+          />
+        </label>
+
+        <p className="form-field-full">
+          Este cambio no determina la deducibilidad ni modifica la revisión o el riesgo fiscal.
+        </p>
+
+        {saveError ? <p className="form-field-full cc-alert cc-alert--error" role="alert">{saveError}</p> : null}
+        {saveSuccess ? <p className="form-field-full cc-alert cc-alert--success" role="status">{saveSuccess}</p> : null}
+
+        <div className="form-field-full form-actions">
+          <button type="submit" className="primary-button" disabled={!isDirty || isSaving}>
+            {isSaving ? 'Guardando...' : 'Guardar soporte documental'}
+          </button>
+        </div>
+      </form>
     </section>
   )
 }

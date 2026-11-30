@@ -1,6 +1,10 @@
 ﻿import { getSupabaseClient } from '../../lib/supabase'
 import { recordAuditEvent } from '../auditTrail/auditTrailApi'
-import type { ExpenseListItem, ExpenseUpsertInput } from './types'
+import type {
+  ExpenseDocumentSupportStatus,
+  ExpenseListItem,
+  ExpenseUpsertInput,
+} from './types'
 
 const EXPENSES_SELECT = [
   'id',
@@ -211,6 +215,83 @@ export async function updateExpense(
     changedFields: Object.keys(payload),
     newValues: payload,
   })
+}
+
+export interface UpdateExpenseDocumentSupportInput {
+  documentSupportStatus: ExpenseDocumentSupportStatus
+  notes: string | null
+  expectedDocumentSupportStatus: ExpenseDocumentSupportStatus
+  expectedNotes: string | null
+  expectedReceiptFilePath: string | null
+  expectedAttachmentCount: number
+}
+
+const EXPENSE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const EXPENSE_DOCUMENT_SUPPORT_STATUSES = new Set<ExpenseDocumentSupportStatus>([
+  'missing',
+  'ticket',
+  'invoice_valid',
+  'pending_review',
+])
+
+export async function updateExpenseDocumentSupport(
+  expenseId: string,
+  input: UpdateExpenseDocumentSupportInput,
+): Promise<{ expense_id: string; document_support_status: string; notes: string | null; changed_fields: string[] }> {
+  const { client, error } = getSupabaseClient()
+
+  if (error || !client) {
+    throw new Error(error ?? 'No se pudo crear el cliente Supabase.')
+  }
+
+  const { data: authData, error: authError } = await client.auth.getUser()
+
+  if (authError || !authData.user) {
+    throw new Error('Se requiere una sesión autenticada para actualizar el soporte documental.')
+  }
+
+  if (!EXPENSE_ID_PATTERN.test(expenseId)) {
+    throw new Error('El identificador del gasto no es válido.')
+  }
+
+  if (!EXPENSE_DOCUMENT_SUPPORT_STATUSES.has(input.documentSupportStatus)) {
+    throw new Error('El estado documental no es válido.')
+  }
+
+  if (!EXPENSE_DOCUMENT_SUPPORT_STATUSES.has(input.expectedDocumentSupportStatus)) {
+    throw new Error('El estado documental esperado no es válido.')
+  }
+
+  const notes = input.notes?.trim() || null
+
+  if (notes && notes.length > 2000) {
+    throw new Error('La nota no puede superar los 2000 caracteres.')
+  }
+
+  if (!Number.isInteger(input.expectedAttachmentCount) || input.expectedAttachmentCount < 0) {
+    throw new Error('El contador de adjuntos esperado no es válido.')
+  }
+
+  const { data, error: updateError } = await client.rpc('update_expense_document_support', {
+    p_expense_id: expenseId,
+    p_document_support_status: input.documentSupportStatus,
+    p_notes: notes,
+    p_expected_document_support_status: input.expectedDocumentSupportStatus,
+    p_expected_notes: input.expectedNotes,
+    p_expected_receipt_file_path: input.expectedReceiptFilePath,
+    p_expected_attachment_count: input.expectedAttachmentCount,
+  })
+
+  if (updateError) {
+    throw new Error(updateError.message || 'No se pudo guardar el soporte documental.')
+  }
+
+  return data as {
+    expense_id: string
+    document_support_status: string
+    notes: string | null
+    changed_fields: string[]
+  }
 }
 
 export async function updateExpenseAttachment(

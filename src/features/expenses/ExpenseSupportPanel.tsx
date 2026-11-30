@@ -10,11 +10,13 @@ import { ExpenseSupportFieldset } from './ExpenseSupportFieldset'
 interface ExpenseSupportPanelProps {
   expense: ExpenseListItem
   onExpenseUpdated: () => Promise<void>
+  layout?: 'legacy' | 'v3'
 }
 
 export function ExpenseSupportPanel({
   expense,
   onExpenseUpdated,
+  layout = 'legacy',
 }: ExpenseSupportPanelProps) {
   const [documentSupportStatus, setDocumentSupportStatus] = useState<ExpenseDocumentSupportStatus>(
     expense.document_support_status as ExpenseDocumentSupportStatus,
@@ -57,6 +59,7 @@ export function ExpenseSupportPanel({
       try {
         await onExpenseUpdated()
       } catch {
+        setSaveSuccess(null)
         setSaveError('Los cambios se guardaron, pero la ficha no se pudo actualizar. Recarga el gasto para ver el estado vigente.')
       }
     } catch (err) {
@@ -64,6 +67,55 @@ export function ExpenseSupportPanel({
     } finally {
       setIsSaving(false)
     }
+  }
+
+  if (layout === 'v3') {
+    return (
+      <form className="v3-form-grid v3-expense-support-form" onSubmit={(event) => void handleSubmit(event)}>
+        <label className="v3-field">
+          <span>Estado documental</span>
+          <select
+            className="v3-input"
+            value={documentSupportStatus}
+            onChange={(event) => {
+              setDocumentSupportStatus(event.target.value as ExpenseDocumentSupportStatus)
+              setSaveError(null)
+              setSaveSuccess(null)
+            }}
+            disabled={isSaving}
+          >
+            {expenseDocumentSupportStatuses.map((status) => (
+              <option key={status} value={status}>{getExpenseDocumentSupportStatusLabel(status)}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="v3-field">
+          <span>Notas del soporte</span>
+          <textarea
+            className="v3-input v3-textarea"
+            value={notes}
+            onChange={(event) => {
+              setNotes(event.target.value)
+              setSaveError(null)
+              setSaveSuccess(null)
+            }}
+            maxLength={2000}
+            rows={3}
+            disabled={isSaving}
+          />
+        </label>
+
+        <p className="v3-expense-support-form__hint">
+          Subir un archivo no lo valida como factura ni aprueba su deducción. Este cambio solo guarda el estado documental y la nota; no altera revisión, riesgo ni importes.
+        </p>
+        {saveError ? <p className="v3-inline-message v3-inline-message--error" role="alert">{saveError}</p> : null}
+        {saveSuccess ? <p className="v3-inline-message" role="status">{saveSuccess}</p> : null}
+        <button type="submit" className="v3-action v3-action--primary" disabled={!isDirty || isSaving}>
+          {isSaving ? 'Guardando…' : 'Guardar soporte documental'}
+        </button>
+      </form>
+    )
   }
 
   return (

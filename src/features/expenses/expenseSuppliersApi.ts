@@ -78,6 +78,30 @@ export async function saveExpenseSupplier(input: ExpenseSupplierInput, supplierI
   return data as unknown as ExpenseSupplierRecord
 }
 
+export interface LinkExpenseToSupplierResult {
+  linked: true
+  reused: boolean
+  expense_id: string
+  supplier_id: string
+}
+
+export async function linkExpenseToSupplier(expenseId: string, supplierId: string): Promise<LinkExpenseToSupplierResult> {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu
+  if (!uuid.test(expenseId) || !uuid.test(supplierId)) throw new Error('El identificador del gasto o proveedor no es válido.')
+  const client = requireAuthenticatedClient()
+  const { data: authData, error: authError } = await client.auth.getUser()
+  if (authError || !authData.user) throw new Error('Se requiere una sesión autenticada para vincular el gasto.')
+  const { data, error } = await client.rpc('link_expense_to_supplier', {
+    p_expense_id: expenseId,
+    p_supplier_id: supplierId,
+  })
+  if (error) throw new Error(error.message || 'No se pudo vincular el gasto al proveedor.')
+  if (!data || typeof data !== 'object' || !('linked' in data) || data.linked !== true || !('reused' in data) || typeof data.reused !== 'boolean' || !('expense_id' in data) || data.expense_id !== expenseId || !('supplier_id' in data) || data.supplier_id !== supplierId) {
+    throw new Error('La respuesta de vinculación del gasto no es válida.')
+  }
+  return data as LinkExpenseToSupplierResult
+}
+
 export interface ExpenseSupplierHistoryItem {
   id: string
   display_code: string | null

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSupabaseClient } from '../../lib/supabase'
-import { buildExpenseSupplierHistory, listExpenseSupplierHistory, listExpenseSuppliers, saveExpenseSupplier } from './expenseSuppliersApi'
+import { buildExpenseSupplierHistory, linkExpenseToSupplier, listExpenseSupplierHistory, listExpenseSuppliers, saveExpenseSupplier } from './expenseSuppliersApi'
 
 vi.mock('../../lib/supabase', () => ({ getSupabaseClient: vi.fn() }))
 
@@ -13,6 +13,7 @@ function setup(data: unknown = supplier, expenses: unknown[] = []) {
   const from = vi.fn()
   const insert = vi.fn()
   const update = vi.fn()
+  const rpc = vi.fn().mockResolvedValue({ data: { linked: true, reused: false, expense_id: '223e4567-e89b-42d3-a456-426614174000', supplier_id: supplier.id }, error: null })
   from.mockImplementation((table: string) => {
     const tableRows = table === 'expenses' ? expenses : rows
     const order = vi.fn().mockResolvedValue({ data: tableRows, error: null })
@@ -20,8 +21,8 @@ function setup(data: unknown = supplier, expenses: unknown[] = []) {
     const select = vi.fn(() => query)
     return { select, insert: insert.mockImplementation(() => ({ select })), update: update.mockImplementation(() => ({ eq: vi.fn(() => ({ select })) })) }
   })
-  mockedGetSupabaseClient.mockReturnValue({ client: { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }) }, from } as never, error: null })
-  return { from, insert, update }
+  mockedGetSupabaseClient.mockReturnValue({ client: { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }) }, from, rpc } as never, error: null })
+  return { from, insert, update, rpc }
 }
 
 describe('expense supplier registry API', () => {
@@ -68,5 +69,14 @@ describe('expense supplier registry API', () => {
     expect(history.map((item) => [item.id, item.linkage])).toEqual([
       ['linked', 'linked'], ['name-match', 'name_candidate'], ['tax-id-match', 'tax_id_candidate'],
     ])
+  })
+
+  it('links one unlinked expense through the authenticated audited RPC and validates identifiers first', async () => {
+    const { rpc } = setup()
+    const expenseId = '223e4567-e89b-42d3-a456-426614174000'
+    await expect(linkExpenseToSupplier(expenseId, supplier.id)).resolves.toEqual({ linked: true, reused: false, expense_id: expenseId, supplier_id: supplier.id })
+    expect(rpc).toHaveBeenCalledWith('link_expense_to_supplier', { p_expense_id: expenseId, p_supplier_id: supplier.id })
+    await expect(linkExpenseToSupplier('../expense', supplier.id)).rejects.toThrow('El identificador del gasto o proveedor no es válido.')
+    expect(rpc).toHaveBeenCalledTimes(1)
   })
 })

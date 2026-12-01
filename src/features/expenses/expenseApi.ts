@@ -15,6 +15,7 @@ const EXPENSES_SELECT = [
   'due_date',
   'supplier_name',
   'supplier_tax_id',
+  'supplier_id',
   'category',
   'subcategory',
   'description',

@@ -1,12 +1,14 @@
-import { useState, type ChangeEvent } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { formatCurrency, formatDateEs } from '../../app/displayFormat'
 import { formatExpenseLabel } from '../../app/relationshipLabels'
 import { analyzeExpenseFiscalIntelligence, saveExpenseFiscalIntelligenceResult } from '../../features/expenses/fiscalIntelligenceApi'
 import { createExpenseReceiptSignedUrl, deleteExpenseReceipt, validateExpenseReceipt } from '../../features/expenses/expenseAttachmentsApi'
 import { updateExpense, updateExpenseAttachment } from '../../features/expenses/expenseApi'
+import { createExpenseMutationLock, type ExpenseMutationLock } from '../../features/expenses/expenseMutationLock'
+import { ExpenseSupportPanel } from '../../features/expenses/ExpenseSupportPanel'
 import { replaceExpenseReceipt } from '../../features/expenses/expenseReceiptWorkflow'
-import { getExpenseAiFiscalClassificationLabel, getExpenseCategoryLabel, getExpenseDocumentSupportStatusLabel, getExpenseDocumentTypeLabel, getExpenseFiscalReviewStatusLabel, getExpenseFiscalRiskLevelLabel, getExpensePaymentMethodLabel, getExpensePaymentStatusLabel, type ExpenseListItem } from '../../features/expenses/types'
-import { V3ActionGroup, V3ConfirmSheet, V3DetailSection, V3EntityStatus, V3Icon, V3Page, V3PageTitle, V3PrimaryAction, V3SecondaryAction } from '../components/V3Primitives'
+import { getExpenseAiFiscalClassificationLabel, getExpenseCategoryLabel, getExpenseDocumentTypeLabel, getExpenseFiscalReviewStatusLabel, getExpenseFiscalRiskLevelLabel, getExpensePaymentMethodLabel, getExpensePaymentStatusLabel, type ExpenseListItem } from '../../features/expenses/types'
+import { V3ActionGroup, V3ConfirmSheet, V3DetailSection, V3Icon, V3Page, V3PageTitle, V3PrimaryAction, V3SecondaryAction } from '../components/V3Primitives'
 
 interface V3ExpenseWorkspaceProps {
   expense: ExpenseListItem
@@ -16,25 +18,31 @@ interface V3ExpenseWorkspaceProps {
   onCreateSimilar: () => void
 }
 
-function supportLabel(expense: ExpenseListItem): string {
-  if (!expense.receipt_file_path) return 'Sin documento'
-  if (expense.document_support_status === 'invoice_valid') return 'Soporte marcado como factura válida'
-  return getExpenseDocumentSupportStatusLabel(expense.document_support_status)
-}
-
-function expenseInput(expense: ExpenseListItem) {
-  return { expense_date: expense.expense_date, accounting_date: expense.accounting_date, due_date: expense.due_date, supplier_name: expense.supplier_name, supplier_tax_id: expense.supplier_tax_id, category: expense.category, subcategory: expense.subcategory, description: expense.description, document_type: expense.document_type, reference_number: expense.reference_number, payment_method: expense.payment_method, payment_status: expense.payment_status, currency: expense.currency, subtotal: expense.subtotal, tax_rate: expense.tax_rate, tax_amount: expense.tax_amount, total: expense.total, is_deductible: expense.is_deductible, deductible_percentage: expense.deductible_percentage, affects_quarterly_closure: expense.affects_quarterly_closure, affects_annual_closure: expense.affects_annual_closure, receipt_file_url: expense.receipt_file_url, receipt_file_path: expense.receipt_file_path, attachment_count: expense.attachment_count, document_support_status: expense.document_support_status, fiscal_review_status: expense.fiscal_review_status, fiscal_risk_level: expense.fiscal_risk_level, manager_note: expense.manager_note, notes: expense.notes }
-}
-
 export function V3ExpenseWorkspace({ expense, onBack, onRefresh, onEdit, onCreateSimilar }: V3ExpenseWorkspaceProps) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
+  const mutationLock = useRef<ExpenseMutationLock | null>(null)
+  if (!mutationLock.current) mutationLock.current = createExpenseMutationLock()
+  const activeMutationLock = mutationLock.current
+
+  function beginMutation() {
+    if (!activeMutationLock.acquire()) return false
+    setBusy(true)
+    setMessage(null)
+    setError(null)
+    return true
+  }
+
+  function endMutation() {
+    activeMutationLock.release()
+    setBusy(false)
+  }
 
   async function run(action: () => Promise<void>, success: string) {
-    setBusy(true); setMessage(null); setError(null)
-    try { await action(); await onRefresh(); setMessage(success) } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo completar la operación.') } finally { setBusy(false) }
+    if (!beginMutation()) return
+    try { await action(); await onRefresh(); setMessage(success) } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo completar la operación.') } finally { endMutation() }
   }
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -66,7 +74,7 @@ export function V3ExpenseWorkspace({ expense, onBack, onRefresh, onEdit, onCreat
   }
 
   async function markReviewed() {
-    await run(async () => { await updateExpense(expense.id, { ...expenseInput(expense), fiscal_review_status: 'reviewed' }) }, 'Revisión interna marcada como revisada.')
+    await run(async () => { await updateExpense(expense.id, { fiscal_review_status: 'reviewed' }) }, 'Revisión interna marcada como revisada.')
   }
 
   const needsSupport = !expense.receipt_file_path || expense.document_support_status === 'missing'
@@ -107,7 +115,6 @@ export function V3ExpenseWorkspace({ expense, onBack, onRefresh, onEdit, onCreat
     </V3DetailSection>
     <V3DetailSection title="Documento y revisión">
       <dl className="v3-facts">
-        <div><dt>Estado del documento</dt><dd><V3EntityStatus label={supportLabel(expense)} tone={needsSupport ? 'warning' : 'success'} /></dd></div>
         <div><dt>Tipo de documento</dt><dd>{getExpenseDocumentTypeLabel(expense.document_type)}</dd></div>
         <div><dt>Revisión interna</dt><dd>{getExpenseFiscalReviewStatusLabel(expense.fiscal_review_status)}</dd></div>
         <div><dt>Riesgo fiscal</dt><dd>{getExpenseFiscalRiskLevelLabel(expense.fiscal_risk_level)}</dd></div>
@@ -122,7 +129,10 @@ export function V3ExpenseWorkspace({ expense, onBack, onRefresh, onEdit, onCreat
       </div>
       {expense.ai_fiscal_classification ? <div className="v3-assistive-note"><strong>Estimación fiscal asistida</strong><p>{getExpenseAiFiscalClassificationLabel(expense.ai_fiscal_classification)} · {expense.ai_fiscal_reasoning ?? 'Sin razonamiento registrado.'}</p><small>No es una certificación fiscal ni sustituye revisión profesional.</small></div> : null}
     </V3DetailSection>
-    <V3DetailSection title="Notas"><p className="v3-section-copy">{expense.notes ?? expense.manager_note ?? 'Sin notas registradas.'}</p></V3DetailSection>
+    <V3DetailSection title="Soporte documental">
+      <ExpenseSupportPanel expense={expense} onExpenseUpdated={onRefresh} onMutationStart={beginMutation} onMutationEnd={endMutation} disabled={busy} layout="v3" />
+    </V3DetailSection>
+    {expense.manager_note ? <V3DetailSection title="Nota de gestión"><p className="v3-section-copy">{expense.manager_note}</p></V3DetailSection> : null}
     {removeConfirmOpen ? <V3ConfirmSheet title="Eliminar documento" description="Se quitará el documento adjunto de este gasto." confirmLabel="Eliminar documento" busy={busy} onCancel={() => setRemoveConfirmOpen(false)} onConfirm={() => void confirmRemoveDocument()} /> : null}
   </V3Page>
 }

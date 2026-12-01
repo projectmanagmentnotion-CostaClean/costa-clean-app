@@ -102,7 +102,7 @@ export function normalizeExpenseCreatePayload(input: ExpenseUpsertInput) {
   }
 }
 
-export function normalizeExpenseUpdatePayload(input: ExpenseUpsertInput): Record<string, unknown> {
+export function normalizeExpenseUpdatePayload(input: Partial<ExpenseUpsertInput>): Record<string, unknown> {
   const payload: Record<string, unknown> = {}
   if (input.expense_date !== undefined) payload.expense_date = input.expense_date
   if (input.accounting_date !== undefined) payload.accounting_date = input.accounting_date
@@ -189,7 +189,7 @@ export async function createExpense(input: ExpenseUpsertInput): Promise<string> 
 
 export async function updateExpense(
   expenseId: string,
-  input: ExpenseUpsertInput,
+  input: Partial<ExpenseUpsertInput>,
 ): Promise<void> {
   const { client, error } = getSupabaseClient()
 

@@ -10,12 +10,18 @@ import { ExpenseSupportFieldset } from './ExpenseSupportFieldset'
 interface ExpenseSupportPanelProps {
   expense: ExpenseListItem
   onExpenseUpdated: () => Promise<void>
+  onMutationStart?: () => boolean
+  onMutationEnd?: () => void
+  disabled?: boolean
   layout?: 'legacy' | 'v3'
 }
 
 export function ExpenseSupportPanel({
   expense,
   onExpenseUpdated,
+  onMutationStart,
+  onMutationEnd,
+  disabled = false,
   layout = 'legacy',
 }: ExpenseSupportPanelProps) {
   const [documentSupportStatus, setDocumentSupportStatus] = useState<ExpenseDocumentSupportStatus>(
@@ -38,6 +44,7 @@ export function ExpenseSupportPanel({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (onMutationStart && !onMutationStart()) return
     setSaveError(null)
     setSaveSuccess(null)
     setIsSaving(true)
@@ -66,6 +73,7 @@ export function ExpenseSupportPanel({
       setSaveError(err instanceof Error ? err.message : 'No se pudo guardar el soporte documental.')
     } finally {
       setIsSaving(false)
+      onMutationEnd?.()
     }
   }
 
@@ -82,7 +90,7 @@ export function ExpenseSupportPanel({
               setSaveError(null)
               setSaveSuccess(null)
             }}
-            disabled={isSaving}
+            disabled={isSaving || disabled}
           >
             {expenseDocumentSupportStatuses.map((status) => (
               <option key={status} value={status}>{getExpenseDocumentSupportStatusLabel(status)}</option>
@@ -102,7 +110,7 @@ export function ExpenseSupportPanel({
             }}
             maxLength={2000}
             rows={3}
-            disabled={isSaving}
+            disabled={isSaving || disabled}
           />
         </label>
 
@@ -111,7 +119,7 @@ export function ExpenseSupportPanel({
         </p>
         {saveError ? <p className="v3-inline-message v3-inline-message--error" role="alert">{saveError}</p> : null}
         {saveSuccess ? <p className="v3-inline-message" role="status">{saveSuccess}</p> : null}
-        <button type="submit" className="v3-action v3-action--primary" disabled={!isDirty || isSaving}>
+        <button type="submit" className="v3-action v3-action--primary" disabled={!isDirty || isSaving || disabled}>
           {isSaving ? 'Guardando…' : 'Guardar soporte documental'}
         </button>
       </form>
@@ -144,7 +152,7 @@ export function ExpenseSupportPanel({
               setSaveError(null)
               setSaveSuccess(null)
             }}
-            disabled={isSaving}
+            disabled={isSaving || disabled}
           >
             {expenseDocumentSupportStatuses.map((status) => (
               <option key={status} value={status}>{getExpenseDocumentSupportStatusLabel(status)}</option>
@@ -163,7 +171,7 @@ export function ExpenseSupportPanel({
             }}
             maxLength={2000}
             rows={3}
-            disabled={isSaving}
+            disabled={isSaving || disabled}
           />
         </label>
 
@@ -175,7 +183,7 @@ export function ExpenseSupportPanel({
         {saveSuccess ? <p className="form-field-full cc-alert cc-alert--success" role="status">{saveSuccess}</p> : null}
 
         <div className="form-field-full form-actions">
-          <button type="submit" className="primary-button" disabled={!isDirty || isSaving}>
+          <button type="submit" className="primary-button" disabled={!isDirty || isSaving || disabled}>
             {isSaving ? 'Guardando...' : 'Guardar soporte documental'}
           </button>
         </div>

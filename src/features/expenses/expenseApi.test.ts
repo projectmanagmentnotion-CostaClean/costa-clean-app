@@ -20,6 +20,12 @@ describe('expense update patch semantics', () => {
     })
   })
 
+  it('keeps a fiscal review update limited to that single audited field', () => {
+    expect(normalizeExpenseUpdatePayload({ fiscal_review_status: 'reviewed' })).toEqual({
+      fiscal_review_status: 'reviewed',
+    })
+  })
+
   it('preserves explicitly supplied attachment and closure values', () => {
     expect(normalizeExpenseUpdatePayload({
       expense_date: '2026-09-10',

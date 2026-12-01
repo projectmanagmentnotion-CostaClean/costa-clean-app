@@ -30,4 +30,7 @@ describe('N5.4 supplier identity and duplicate intelligence', () => {
     const masterRecord = { id: 'supplier-1', legal_name: 'ACME LIMPIEZA SL', trading_name: null, tax_id: 'B12345678', normalized_tax_id: 'B12345678', contact_name: null, email: null, phone: null, website: null, address: null, notes: null, status: 'active', created_at: '', updated_at: '' } as const
     expect(findExpenseSupplierCandidates(proposal(), [masterRecord])).toMatchObject([{ supplierId: 'supplier-1', exactTaxId: true, score: 100 }])
   })
+  it('normalizes tax id punctuation consistently with the supplier database key', () => {
+    expect(findExpenseSupplierCandidates(proposal(), [{ id: 'supplier-punctuation', legal_name: 'Proveedor', trading_name: null, tax_id: 'B.1234/5678', normalized_tax_id: 'B12345678', contact_name: null, email: null, phone: null, website: null, address: null, notes: null, status: 'active', created_at: '', updated_at: '' }])).toMatchObject([{ supplierId: 'supplier-punctuation', exactTaxId: true }])
+  })
 })

@@ -46,7 +46,9 @@ function fold(value: string | null | undefined): string {
 }
 
 export function normalizeSupplierTaxId(value: string | null | undefined): string | null {
-  const normalized = (value ?? '').toUpperCase().replace(/[\s-]+/gu, '').trim()
+  // Match the database's normalized_tax_id expression so punctuation variants
+  // do not create false negatives between capture and the supplier master.
+  const normalized = (value ?? '').toUpperCase().replace(/[^A-Z0-9]/gu, '')
   return normalized || null
 }
 

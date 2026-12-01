@@ -18,6 +18,7 @@ export interface ExpenseConfirmationInput {
   paymentMethod: ExpensePaymentMethod | string | null
   supplierName?: string | null
   supplierTaxId?: string | null
+  supplierContactName?: string | null
   supplierMasterDecision?: SupplierMasterDecision
   supplierId?: string | null
   notes?: string | null
@@ -28,6 +29,7 @@ export interface ExpenseProposalReviewEdits {
   supplierName: string
   supplierTaxId: string
   supplierTradingName: string
+  supplierContactName: string
   supplierEmail: string
   supplierPhone: string
   supplierAddress: string
@@ -156,6 +158,7 @@ export function buildConfirmedExpensePayload(proposal: NormalizedExpenseProposal
         legal_name: supplierName,
         trading_name: proposal.supplier.commercialNameCandidate.normalizedValue,
         tax_id: taxId || null,
+        contact_name: input.supplierContactName?.trim() || null,
         email: proposal.supplier.email.normalizedValue,
         phone: proposal.supplier.phone.normalizedValue,
         website: proposal.supplier.website.normalizedValue,

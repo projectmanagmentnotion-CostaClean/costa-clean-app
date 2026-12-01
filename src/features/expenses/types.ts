@@ -214,6 +214,7 @@ export interface ExpenseUpsertInput {
     legal_name?: string | null
     trading_name?: string | null
     tax_id?: string | null
+    contact_name?: string | null
     email?: string | null
     phone?: string | null
     website?: string | null

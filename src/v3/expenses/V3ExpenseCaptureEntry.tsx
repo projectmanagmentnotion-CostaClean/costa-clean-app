@@ -58,6 +58,7 @@ function createReviewEdits(proposal: NormalizedExpenseProposal): ExpenseProposal
     documentType: proposal.documentType.normalizedValue ?? 'UNKNOWN',
     supplierName: proposal.supplier.legalNameCandidate.normalizedValue ?? proposal.supplier.rawName.normalizedValue ?? '',
     supplierTaxId: proposal.supplier.normalizedTaxIdCandidate.normalizedValue ?? proposal.supplier.taxId.normalizedValue ?? '',
+    supplierContactName: '',
     supplierTradingName: proposal.supplier.commercialNameCandidate.normalizedValue ?? '',
     supplierEmail: proposal.supplier.email.normalizedValue ?? '',
     supplierPhone: proposal.supplier.phone.normalizedValue ?? '',
@@ -99,7 +100,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
   const [normalizationState, setNormalizationState] = useState<'IDLE' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED'>('IDLE')
   const [normalizedProposal, setNormalizedProposal] = useState<NormalizedExpenseProposal | null>(null)
   const [reviewEdits, setReviewEdits] = useState<ExpenseProposalReviewEdits>({
-    documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [],
+    documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierContactName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [],
   })
   const [category, setCategory] = useState('otros')
   const [description, setDescription] = useState('')
@@ -168,7 +169,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
     if (cameraInputRef.current) cameraInputRef.current.value = ''
     setPreviewUrl(null); setSession(null); setDocument(null); setFile(null); setStatus('IDLE')
     setExtractionState('IDLE'); setProposal(null); setNormalizationId(null); setNormalizationState('IDLE'); setNormalizedProposal(null)
-    setReviewEdits({ documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [] })
+    setReviewEdits({ documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierContactName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [] })
     setCategory('otros'); setDescription(''); setPaymentMethod('other'); setNotes(''); setConfirmed(false); setDuplicateDecision('CREATE_NEW')
     setSupplierMasterDecision('NONE'); setSupplierId('')
     setConfirmationResult(null); setConfirmationError(null); setError(null)
@@ -188,7 +189,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
 
   async function extractDocument() {
     if (!session || !document || !file) return
-    setError(null); setExtractionState('PROCESSING'); setNormalizationState('IDLE'); setNormalizationId(null); setNormalizedProposal(null); setReviewEdits({ documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [] }); setConfirmationResult(null); setConfirmed(false); setDuplicateDecision('CREATE_NEW')
+    setError(null); setExtractionState('PROCESSING'); setNormalizationState('IDLE'); setNormalizationId(null); setNormalizedProposal(null); setReviewEdits({ documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierContactName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [] }); setConfirmationResult(null); setConfirmed(false); setDuplicateDecision('CREATE_NEW')
     try {
       const result = await createOpenAiExpenseExtractionClient().requestExtraction({ captureDocumentId: document.id, captureSessionId: session.id, originalFilename: file.name, mimeType: file.type, sizeBytes: file.size, sha256: document.sha256 })
       if (!result.ok) { setProposal(null); setExtractionState('FAILED'); setError(result.errorMessageSafe); return }
@@ -213,7 +214,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
   async function confirmCapture() {
     if (!session || !document || !reviewedProposal || !normalizationId) return
     const duplicateCandidate = duplicateDecision === 'USE_EXISTING' ? supplierIntelligence?.duplicates[0] ?? null : null
-    const input = { confirmed, supplierCandidate: null, supplierName: reviewEdits.supplierName, supplierTaxId: reviewEdits.supplierTaxId, supplierMasterDecision, supplierId, duplicateDecision, duplicateCandidate, category, description, paymentMethod, notes }
+    const input = { confirmed, supplierCandidate: null, supplierName: reviewEdits.supplierName, supplierTaxId: reviewEdits.supplierTaxId, supplierContactName: reviewEdits.supplierContactName, supplierMasterDecision, supplierId, duplicateDecision, duplicateCandidate, category, description, paymentMethod, notes }
     const built = buildConfirmedExpensePayload(reviewedProposal, input)
     if (!built.ok) { setConfirmationError(built.errors.join(' ')); return }
     setConfirming(true); setConfirmationError(null)
@@ -259,7 +260,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
           {supplierMasterDecision === 'LINK_EXISTING' ? <V3Field label="Proveedor existente"><V3Select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} required><option value="">Selecciona proveedor</option>{supplierMasterCandidates.map((candidate) => <option key={candidate.supplierId} value={candidate.supplierId}>{candidate.legalName}{candidate.taxId ? ` · ${candidate.taxId}` : ''} · {candidate.reasons.join(' ')}</option>)}</V3Select></V3Field> : null}
           {supplierMasterCandidates.length ? <p className="v3-inline-message v3-inline-message--warning">Coincidencias posibles en el maestro. Revísalas y elige de forma explícita; la IA no selecciona ni bloquea proveedores.</p> : null}
           {supplierLoadError ? <p className="v3-inline-message v3-inline-message--warning" role="status">{supplierLoadError}</p> : null}
-          {supplierMasterDecision === 'CREATE_NEW' ? <details className="v3-expense-capture-evidence"><summary>Revisar datos de contacto del proveedor</summary><V3Field label="Nombre comercial"><V3Input value={reviewEdits.supplierTradingName} onChange={(event) => updateReviewEdit('supplierTradingName', event.target.value)} /></V3Field><V3Field label="Correo"><V3Input type="email" value={reviewEdits.supplierEmail} onChange={(event) => updateReviewEdit('supplierEmail', event.target.value)} /></V3Field><V3Field label="Teléfono"><V3Input type="tel" value={reviewEdits.supplierPhone} onChange={(event) => updateReviewEdit('supplierPhone', event.target.value)} /></V3Field><V3Field label="Dirección"><V3Input value={reviewEdits.supplierAddress} onChange={(event) => updateReviewEdit('supplierAddress', event.target.value)} /></V3Field><V3Field label="Sitio web"><V3Input type="url" value={reviewEdits.supplierWebsite} onChange={(event) => updateReviewEdit('supplierWebsite', event.target.value)} /></V3Field></details> : null}
+          {supplierMasterDecision === 'CREATE_NEW' ? <details className="v3-expense-capture-evidence"><summary>Revisar datos de contacto del proveedor</summary><V3Field label="Nombre comercial"><V3Input value={reviewEdits.supplierTradingName} onChange={(event) => updateReviewEdit('supplierTradingName', event.target.value)} /></V3Field><V3Field label="Persona de contacto"><V3Input value={reviewEdits.supplierContactName} onChange={(event) => updateReviewEdit('supplierContactName', event.target.value)} /></V3Field><V3Field label="Correo"><V3Input type="email" value={reviewEdits.supplierEmail} onChange={(event) => updateReviewEdit('supplierEmail', event.target.value)} /></V3Field><V3Field label="Teléfono"><V3Input type="tel" value={reviewEdits.supplierPhone} onChange={(event) => updateReviewEdit('supplierPhone', event.target.value)} /></V3Field><V3Field label="Dirección"><V3Input value={reviewEdits.supplierAddress} onChange={(event) => updateReviewEdit('supplierAddress', event.target.value)} /></V3Field><V3Field label="Sitio web"><V3Input type="url" value={reviewEdits.supplierWebsite} onChange={(event) => updateReviewEdit('supplierWebsite', event.target.value)} /></V3Field></details> : null}
           <V3Field label="Número de factura"><V3Input value={reviewEdits.invoiceNumber} onChange={(event) => updateReviewEdit('invoiceNumber', event.target.value)} /></V3Field>
           <V3Field label="Fecha de emisión"><V3Input type="date" value={reviewEdits.issueDate} onChange={(event) => updateReviewEdit('issueDate', event.target.value)} required /></V3Field>
           <h3>{isNonVatDocument ? 'Importe documental · EUR' : 'Importes e IVA · EUR'}</h3>

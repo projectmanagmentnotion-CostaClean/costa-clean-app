@@ -66,10 +66,11 @@ begin
   if p_duplicate_decision = 'CREATE_NEW' then
     if v_supplier_decision = 'CREATE_NEW' then
       insert into public.expense_suppliers (
-        legal_name, trading_name, tax_id, email, phone, website, address, created_by
+        legal_name, trading_name, tax_id, contact_name, email, phone, website, address, created_by
       ) values (
         btrim(v_supplier->>'legal_name'), nullif(btrim(v_supplier->>'trading_name'), ''),
-        nullif(btrim(v_supplier->>'tax_id'), ''), nullif(btrim(v_supplier->>'email'), ''),
+        nullif(btrim(v_supplier->>'tax_id'), ''), nullif(btrim(v_supplier->>'contact_name'), ''),
+        nullif(btrim(v_supplier->>'email'), ''),
         nullif(btrim(v_supplier->>'phone'), ''), nullif(btrim(v_supplier->>'website'), ''),
         nullif(btrim(v_supplier->>'address'), ''), p_authenticated_user_id
       ) returning id into v_supplier_id;

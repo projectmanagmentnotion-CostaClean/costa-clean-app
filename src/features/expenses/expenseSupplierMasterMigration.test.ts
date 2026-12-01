@@ -22,6 +22,7 @@ describe('expense supplier master migrations', () => {
     expect(confirmation).toContain('public.expense_staff_access(true)')
     expect(confirmation).toContain("public.confirm_expense_capture(")
     expect(confirmation).toContain('insert into public.expense_suppliers')
+    expect(confirmation).toContain('contact_name')
     expect(confirmation).toContain('update public.expenses as expense set supplier_id')
     expect(confirmation).toContain('public.record_audit_event(')
     expect(confirmation.indexOf('public.confirm_expense_capture(')).toBeLessThan(confirmation.indexOf('insert into public.expense_suppliers'))

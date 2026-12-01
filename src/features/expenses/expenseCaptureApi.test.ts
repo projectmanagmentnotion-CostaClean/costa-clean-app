@@ -67,7 +67,7 @@ describe('N5.5 capture API synthetic PDF/image flow', () => {
     const normalized = normalizeExpenseProposal(extracted.proposal)
     const reviewed = normalizeExpenseProposalReview(normalized, {
       documentType: 'INVOICE', supplierName: 'Proveedor revisado de prueba', supplierTaxId: 'B12345674',
-      supplierTradingName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '',
+      supplierTradingName: '', supplierContactName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '',
       invoiceNumber: 'TEST-2026-001', concept: 'Suministros de limpieza', issueDate: '2026-09-28', net: '150.00', tax: '26.00', gross: '176.00',
       vatLines: [{ rate: '10', base: '50.00', tax: '5.00' }, { rate: '21', base: '100.00', tax: '21.00' }],
     })

@@ -82,6 +82,11 @@ begin
       'tax_id', new.tax_id, 'contact_name', new.contact_name, 'email', new.email,
       'phone', new.phone, 'website', new.website, 'address', new.address, 'notes', new.notes, 'status', new.status);
   else
+    if old.id is distinct from new.id
+       or old.created_by is distinct from new.created_by
+       or old.created_at is distinct from new.created_at then
+      raise exception 'expense_supplier_identity_is_immutable' using errcode = '22023';
+    end if;
     if old.legal_name is distinct from new.legal_name then v_fields := array_append(v_fields, 'legal_name'); v_values := v_values || jsonb_build_object('legal_name', new.legal_name); end if;
     if old.trading_name is distinct from new.trading_name then v_fields := array_append(v_fields, 'trading_name'); v_values := v_values || jsonb_build_object('trading_name', new.trading_name); end if;
     if old.tax_id is distinct from new.tax_id then v_fields := array_append(v_fields, 'tax_id'); v_values := v_values || jsonb_build_object('tax_id', new.tax_id); end if;

@@ -16,6 +16,7 @@ describe('expense supplier master migrations', () => {
     expect(schema).not.toContain('update public.expenses')
     expect(schema).toContain('public.record_audit_event(')
     expect(schema).toContain("'expense_supplier'")
+    expect(schema).toContain('expense_supplier_identity_is_immutable')
   })
 
   it('creates or links a supplier inside the authenticated expense-confirmation transaction', () => {

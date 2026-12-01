@@ -1,0 +1,104 @@
+import { getSupabaseClient } from '../../lib/supabase'
+
+export interface ExpenseSupplierRecord {
+  id: string
+  legal_name: string
+  trading_name: string | null
+  tax_id: string | null
+  normalized_tax_id: string | null
+  contact_name: string | null
+  email: string | null
+  phone: string | null
+  website: string | null
+  address: string | null
+  notes: string | null
+  status: 'active' | 'archived'
+  created_at: string
+  updated_at: string
+}
+
+export interface ExpenseSupplierInput {
+  legal_name: string
+  trading_name?: string | null
+  tax_id?: string | null
+  contact_name?: string | null
+  email?: string | null
+  phone?: string | null
+  website?: string | null
+  address?: string | null
+  notes?: string | null
+  status?: 'active' | 'archived'
+}
+
+const SUPPLIER_SELECT = 'id,legal_name,trading_name,tax_id,normalized_tax_id,contact_name,email,phone,website,address,notes,status,created_at,updated_at'
+const MAX_LENGTHS = { legal_name: 250, trading_name: 250, tax_id: 40, contact_name: 250, email: 320, phone: 80, website: 500, address: 1000, notes: 2000 } as const
+
+function normalizedSupplierInput(input: ExpenseSupplierInput): ExpenseSupplierInput {
+  const output: ExpenseSupplierInput = { legal_name: input.legal_name.trim() }
+  if (input.status !== undefined) output.status = input.status
+  for (const key of Object.keys(MAX_LENGTHS) as Array<keyof typeof MAX_LENGTHS>) {
+    const raw = input[key]
+    if (raw === undefined) continue
+    const value = typeof raw === 'string' ? raw.trim() : ''
+    if (value.length > MAX_LENGTHS[key]) throw new Error(`El campo ${key} supera el máximo permitido.`)
+    if (key === 'legal_name') continue
+    output[key] = value || null
+  }
+  if (!output.legal_name) throw new Error('La razón social es obligatoria.')
+  if (output.status !== undefined && output.status !== 'active' && output.status !== 'archived') throw new Error('El estado del proveedor no es válido.')
+  return output
+}
+
+function requireAuthenticatedClient() {
+  const { client, error } = getSupabaseClient()
+  if (error || !client) throw new Error(error ?? 'No se pudo crear el cliente Supabase.')
+  return client
+}
+
+export async function listExpenseSuppliers(): Promise<ExpenseSupplierRecord[]> {
+  const client = requireAuthenticatedClient()
+  const { data: authData, error: authError } = await client.auth.getUser()
+  if (authError || !authData.user) throw new Error('Se requiere una sesión autenticada para ver proveedores.')
+  const { data, error } = await client.from('expense_suppliers').select(SUPPLIER_SELECT).order('legal_name', { ascending: true })
+  if (error) throw new Error(error.message || 'No se pudieron cargar los proveedores.')
+  return (data ?? []) as unknown as ExpenseSupplierRecord[]
+}
+
+export async function saveExpenseSupplier(input: ExpenseSupplierInput, supplierId?: string): Promise<ExpenseSupplierRecord> {
+  const client = requireAuthenticatedClient()
+  const { data: authData, error: authError } = await client.auth.getUser()
+  if (authError || !authData.user) throw new Error('Se requiere una sesión autenticada para guardar un proveedor.')
+  const payload = normalizedSupplierInput(input)
+  const query = supplierId
+    ? client.from('expense_suppliers').update(payload).eq('id', supplierId)
+    : client.from('expense_suppliers').insert(payload)
+  const { data, error } = await query.select(SUPPLIER_SELECT).single()
+  if (error || !data) throw new Error(error?.message || 'No se pudo guardar el proveedor.')
+  return data as unknown as ExpenseSupplierRecord
+}
+
+export interface ExpenseSupplierHistoryItem {
+  id: string
+  display_code: string | null
+  expense_date: string
+  document_type: string
+  reference_number: string | null
+  description: string
+  total: number
+  receipt_file_path: string | null
+}
+
+export async function listExpenseSupplierHistory(supplierId: string): Promise<ExpenseSupplierHistoryItem[]> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(supplierId)) {
+    throw new Error('El identificador del proveedor no es válido.')
+  }
+  const client = requireAuthenticatedClient()
+  const { data: authData, error: authError } = await client.auth.getUser()
+  if (authError || !authData.user) throw new Error('Se requiere una sesión autenticada para ver el historial.')
+  const { data, error } = await client.from('expenses')
+    .select('id,display_code,expense_date,document_type,reference_number,description,total,receipt_file_path')
+    .eq('supplier_id', supplierId)
+    .order('expense_date', { ascending: false })
+  if (error) throw new Error(error.message || 'No se pudo cargar el historial del proveedor.')
+  return (data ?? []) as ExpenseSupplierHistoryItem[]
+}

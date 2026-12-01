@@ -1,21 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSupabaseClient } from '../../lib/supabase'
-import { listExpenseSupplierHistory, listExpenseSuppliers, saveExpenseSupplier } from './expenseSuppliersApi'
+import { buildExpenseSupplierHistory, listExpenseSupplierHistory, listExpenseSuppliers, saveExpenseSupplier } from './expenseSuppliersApi'
 
 vi.mock('../../lib/supabase', () => ({ getSupabaseClient: vi.fn() }))
 
 const mockedGetSupabaseClient = vi.mocked(getSupabaseClient)
 const supplier = { id: '123e4567-e89b-42d3-a456-426614174000', legal_name: 'Proveedor S.L.', trading_name: null, tax_id: 'B12345674', normalized_tax_id: 'B12345674', contact_name: null, email: null, phone: null, website: null, address: null, notes: null, status: 'active', created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z' }
 
-function setup(data: unknown = supplier) {
+function setup(data: unknown = supplier, expenses: unknown[] = []) {
   const single = vi.fn().mockResolvedValue({ data, error: null })
   const rows = Array.isArray(data) ? data : [data]
-  const order = vi.fn().mockResolvedValue({ data: rows, error: null })
-  const eq = vi.fn(() => ({ order }))
-  const select = vi.fn(() => ({ single, order, eq }))
-  const insert = vi.fn(() => ({ select }))
-  const update = vi.fn(() => ({ eq: vi.fn(() => ({ select })) }))
-  const from = vi.fn(() => ({ select, insert, update }))
+  const from = vi.fn()
+  const insert = vi.fn()
+  const update = vi.fn()
+  from.mockImplementation((table: string) => {
+    const tableRows = table === 'expenses' ? expenses : rows
+    const order = vi.fn().mockResolvedValue({ data: tableRows, error: null })
+    const query = { single, order, eq: vi.fn(() => query) }
+    const select = vi.fn(() => query)
+    return { select, insert: insert.mockImplementation(() => ({ select })), update: update.mockImplementation(() => ({ eq: vi.fn(() => ({ select })) })) }
+  })
   mockedGetSupabaseClient.mockReturnValue({ client: { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }) }, from } as never, error: null })
   return { from, insert, update }
 }
@@ -43,9 +47,26 @@ describe('expense supplier registry API', () => {
   })
 
   it('reads supplier history only for a valid supplier id', async () => {
-    const { from } = setup([])
+    const { from } = setup()
     await expect(listExpenseSupplierHistory(supplier.id)).resolves.toEqual([])
     await expect(listExpenseSupplierHistory('../expenses')).rejects.toThrow('El identificador del proveedor no es válido.')
     expect(from).toHaveBeenCalledWith('expenses')
+  })
+
+  it('includes linked history and clearly labels unlinked exact identity candidates without linking them', () => {
+    const expense = (id: string, values: Record<string, unknown> = {}) => ({
+      id, display_code: id, expense_date: '2026-11-06', document_type: 'factura', reference_number: 'F-1',
+      description: 'Servicio', total: 121, receipt_file_path: null, supplier_id: null,
+      supplier_name: 'Proveedor S.L.', supplier_tax_id: null, ...values,
+    }) as unknown as import('./types').ExpenseListItem
+    const history = buildExpenseSupplierHistory(supplier, [
+      expense('linked', { supplier_id: supplier.id, supplier_name: 'Otro' }),
+      expense('tax-id-match', { supplier_tax_id: 'B.1234/5674' }),
+      expense('name-match'),
+      expense('belongs-elsewhere', { supplier_id: '223e4567-e89b-42d3-a456-426614174000', supplier_tax_id: 'B12345674' }),
+    ])
+    expect(history.map((item) => [item.id, item.linkage])).toEqual([
+      ['linked', 'linked'], ['name-match', 'name_candidate'], ['tax-id-match', 'tax_id_candidate'],
+    ])
   })
 })

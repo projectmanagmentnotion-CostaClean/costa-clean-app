@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '../../lib/supabase'
+import type { ExpenseListItem } from './types'
 
 export interface ExpenseSupplierRecord {
   id: string
@@ -86,19 +87,63 @@ export interface ExpenseSupplierHistoryItem {
   description: string
   total: number
   receipt_file_path: string | null
+  linkage: 'linked' | 'tax_id_candidate' | 'name_candidate'
 }
 
-export async function listExpenseSupplierHistory(supplierId: string): Promise<ExpenseSupplierHistoryItem[]> {
+function foldSupplierName(value: string | null | undefined): string {
+  return (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toUpperCase().replace(/[^A-Z0-9]+/gu, ' ').trim().replace(/\s+/gu, ' ')
+}
+
+function foldSupplierTaxId(value: string | null | undefined): string {
+  return (value ?? '').toUpperCase().replace(/[^A-Z0-9]/gu, '')
+}
+
+export function buildExpenseSupplierHistory(
+  supplier: Pick<ExpenseSupplierRecord, 'id' | 'legal_name' | 'tax_id' | 'normalized_tax_id'>,
+  expenses: readonly ExpenseListItem[],
+): ExpenseSupplierHistoryItem[] {
+  const wantedTaxId = foldSupplierTaxId(supplier.normalized_tax_id ?? supplier.tax_id)
+  const wantedName = foldSupplierName(supplier.legal_name)
+  return expenses.flatMap((expense) => {
+    let linkage: ExpenseSupplierHistoryItem['linkage'] | null = null
+    if (expense.supplier_id === supplier.id) linkage = 'linked'
+    else if (expense.supplier_id) return []
+    else if (wantedTaxId && foldSupplierTaxId(expense.supplier_tax_id) === wantedTaxId) linkage = 'tax_id_candidate'
+    else if (wantedName && foldSupplierName(expense.supplier_name) === wantedName) linkage = 'name_candidate'
+    if (!linkage) return []
+    return [{
+      id: expense.id,
+      display_code: expense.display_code ?? null,
+      expense_date: expense.expense_date,
+      document_type: expense.document_type,
+      reference_number: expense.reference_number ?? null,
+      description: expense.description,
+      total: expense.total,
+      receipt_file_path: expense.receipt_file_path ?? null,
+      linkage,
+    }]
+  }).sort((left, right) => right.expense_date.localeCompare(left.expense_date) || left.id.localeCompare(right.id))
+}
+
+export async function listExpenseSupplierHistory(supplierId: string, knownExpenses?: readonly ExpenseListItem[]): Promise<ExpenseSupplierHistoryItem[]> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(supplierId)) {
     throw new Error('El identificador del proveedor no es válido.')
   }
   const client = requireAuthenticatedClient()
   const { data: authData, error: authError } = await client.auth.getUser()
   if (authError || !authData.user) throw new Error('Se requiere una sesión autenticada para ver el historial.')
-  const { data, error } = await client.from('expenses')
-    .select('id,display_code,expense_date,document_type,reference_number,description,total,receipt_file_path')
-    .eq('supplier_id', supplierId)
-    .order('expense_date', { ascending: false })
-  if (error) throw new Error(error.message || 'No se pudo cargar el historial del proveedor.')
-  return (data ?? []) as ExpenseSupplierHistoryItem[]
+  const { data: supplierData, error: supplierError } = await client.from('expense_suppliers')
+    .select('id,legal_name,tax_id,normalized_tax_id')
+    .eq('id', supplierId)
+    .single()
+  if (supplierError || !supplierData) throw new Error(supplierError?.message || 'No se encontró el proveedor solicitado.')
+  let expenses = knownExpenses
+  if (!expenses) {
+    const { data, error } = await client.from('expenses')
+      .select('id,display_code,expense_date,document_type,reference_number,description,total,receipt_file_path,supplier_id,supplier_name,supplier_tax_id')
+      .order('expense_date', { ascending: false })
+    if (error) throw new Error(error.message || 'No se pudo cargar el historial del proveedor.')
+    expenses = (data ?? []) as unknown as ExpenseListItem[]
+  }
+  return buildExpenseSupplierHistory(supplierData as Pick<ExpenseSupplierRecord, 'id' | 'legal_name' | 'tax_id' | 'normalized_tax_id'>, expenses)
 }

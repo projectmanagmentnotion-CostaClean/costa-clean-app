@@ -133,6 +133,7 @@ export interface ExpenseFiscalIntelligenceResponse {
 
 export interface ExpenseListItem {
   id: string
+  supplier_id?: string | null
   display_code: string | null
   expense_number?: number | null
 

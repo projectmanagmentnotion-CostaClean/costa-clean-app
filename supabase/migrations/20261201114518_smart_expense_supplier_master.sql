@@ -31,7 +31,9 @@ create table public.expense_suppliers (
   updated_at timestamptz not null default now()
 );
 
-create unique index expense_suppliers_active_tax_id_uq
+-- Deliberately non-unique: tax-id matches are advisory and must not prevent
+-- a human from recording a distinct supplier after reviewing a possible match.
+create index expense_suppliers_active_tax_id_idx
   on public.expense_suppliers (normalized_tax_id)
   where normalized_tax_id is not null and status = 'active';
 create index expense_suppliers_legal_name_search_idx

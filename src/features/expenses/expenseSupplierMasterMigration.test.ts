@@ -8,7 +8,8 @@ describe('expense supplier master migrations', () => {
   it('creates a protected supplier registry and links expense history without backfilling existing expenses', () => {
     expect(schema).toContain('create table public.expense_suppliers')
     expect(schema).toContain('normalized_tax_id text generated always')
-    expect(schema).toContain('expense_suppliers_active_tax_id_uq')
+    expect(schema).toContain('expense_suppliers_active_tax_id_idx')
+    expect(schema).not.toContain('create unique index expense_suppliers_active_tax_id')
     expect(schema).toContain('public.expense_staff_access(false)')
     expect(schema).toContain('public.expense_staff_access(true)')
     expect(schema).toContain('alter table public.expenses add column supplier_id uuid')

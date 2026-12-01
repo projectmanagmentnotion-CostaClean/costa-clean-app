@@ -37,6 +37,7 @@ describe('expense supplier master migrations', () => {
     expect(historyLink).toContain('auth.uid() is null or not public.expense_staff_access(true)')
     expect(historyLink).toContain('for update')
     expect(historyLink).toContain("if v_existing_supplier_id is not null")
+    expect(historyLink.indexOf("if v_existing_supplier_id = p_supplier_id")).toBeLessThan(historyLink.indexOf("if v_supplier_status <> 'active'"))
     expect(historyLink).toContain('set supplier_id = p_supplier_id')
     expect(historyLink).toContain("array['supplier_id']")
     expect(historyLink).toContain('public.record_audit_event(')

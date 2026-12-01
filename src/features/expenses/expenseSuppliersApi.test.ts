@@ -58,7 +58,7 @@ describe('expense supplier registry API', () => {
     const expense = (id: string, values: Record<string, unknown> = {}) => ({
       id, display_code: id, expense_date: '2026-11-06', document_type: 'factura', reference_number: 'F-1',
       description: 'Servicio', total: 121, receipt_file_path: null, supplier_id: null,
-      supplier_name: 'Proveedor S.L.', supplier_tax_id: null, ...values,
+      supplier_name: 'Proveedor SL', supplier_tax_id: null, ...values,
     }) as unknown as import('./types').ExpenseListItem
     const history = buildExpenseSupplierHistory(supplier, [
       expense('linked', { supplier_id: supplier.id, supplier_name: 'Otro' }),

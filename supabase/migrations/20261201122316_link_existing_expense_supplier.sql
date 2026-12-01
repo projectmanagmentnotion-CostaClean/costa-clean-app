@@ -21,14 +21,15 @@ set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_existing_supplier_id uuid;
+  v_supplier_status text;
 begin
   if auth.uid() is null or not public.expense_staff_access(true) then
     raise exception 'expense_supplier_financial_staff_required' using errcode = '42501';
   end if;
 
-  perform 1
+  select supplier.status into v_supplier_status
     from public.expense_suppliers as supplier
-   where supplier.id = p_supplier_id and supplier.status = 'active'
+   where supplier.id = p_supplier_id
    for update;
   if not found then
     raise exception 'expense_supplier_not_found_or_inactive' using errcode = 'P0002';
@@ -43,6 +44,9 @@ begin
   end if;
   if v_existing_supplier_id = p_supplier_id then
     return jsonb_build_object('linked', true, 'reused', true, 'expense_id', p_expense_id, 'supplier_id', p_supplier_id);
+  end if;
+  if v_supplier_status <> 'active' then
+    raise exception 'expense_supplier_not_found_or_inactive' using errcode = 'P0002';
   end if;
   if v_existing_supplier_id is not null then
     raise exception 'expense_already_linked_to_supplier' using errcode = '23505';

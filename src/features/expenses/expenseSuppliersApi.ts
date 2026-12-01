@@ -115,7 +115,7 @@ export interface ExpenseSupplierHistoryItem {
 }
 
 function foldSupplierName(value: string | null | undefined): string {
-  return (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toUpperCase().replace(/[^A-Z0-9]+/gu, ' ').trim().replace(/\s+/gu, ' ')
+  return (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toUpperCase().replace(/[^A-Z0-9]/gu, '')
 }
 
 function foldSupplierTaxId(value: string | null | undefined): string {

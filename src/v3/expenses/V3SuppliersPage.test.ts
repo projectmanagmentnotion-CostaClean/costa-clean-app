@@ -30,4 +30,9 @@ describe('V3SuppliersPage', () => {
     expect(source).toContain('Sin permiso para ver proveedores')
     expect(source).toContain('Sin permiso para guardar proveedores')
   })
+
+  it('does not offer an invalid historical link from an archived supplier', () => {
+    expect(source).toContain("selected.status === 'active' ? <V3SecondaryAction")
+    expect(source).toContain('Activa este proveedor para vincular')
+  })
 })

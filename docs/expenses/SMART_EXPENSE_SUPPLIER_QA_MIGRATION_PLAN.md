@@ -61,3 +61,17 @@ Use only a designated disposable QA identity and disposable capture/expense. Do 
 6. Clean only the designated synthetic fixture using its approved cleanup procedure; verify no fixture expense, supplier, capture, or audit rows remain. Preserve existing QA records.
 
 The database tool's migration apply and the synthetic QA behavior run each require their own explicit QA-only approval. This plan has not executed either operation.
+
+## Isolated Vercel Preview plan (not deployed)
+
+Read-only Vercel inspection on 2026-12-01 identified project `costa-clean-app-qa-v1`, ID `prj_KcET0Ik0k3YzVxpkeXnVuisza1QY`. Its latest deployment is CLI-created, `READY`, has no target/alias, and is not Production. Preview environment metadata lists `VITE_SUPABASE_URL` and `SUPABASE_URL` pointing to `https://kpvvydthlxupjjqqdpxy.supabase.co`, plus the browser publishable key variable `VITE_SUPABASE_ANON_KEY`; no service-role variable was listed and no Production env entry was exposed. The environment values were not decrypted. The repository has no `.vercel/project.json` link in this worktree.
+
+When publication is separately allowed:
+
+1. Re-read the Vercel project and Preview env metadata immediately before deployment; require the same project ID, QA URL, no service-role key, and Preview-only targets. Stop if any differ.
+2. Link this checkout to the exact QA project `costa-clean-app-qa-v1` (ID above) using the existing authenticated Vercel CLI. Do not add/change environment variables, domains, aliases, project settings, or Git connections.
+3. Deploy the reviewed branch head as Preview only. Do not pass Production target flags, do not promote, and do not assign an alias. Record the commit SHA, deployment ID and hostname.
+4. Verify the deployment belongs to that project, reports Preview (`target: null`), has no alias, and its visible build commit matches the reviewed local SHA. Compare the deployed `VITE_SUPABASE_URL` against the QA URL without printing keys or values to logs.
+5. After the five migrations pass and a QA financial-role session is available, run the approved behavior checks above and visible browser review at 390×844, 768×1024, and 1440×900. Do not provision users or create fixture financial rows unless separately authorized.
+
+No Preview deployment, promotion, alias change, or Production operation has been performed by this plan.

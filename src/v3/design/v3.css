@@ -830,6 +830,29 @@ html[data-app-surface="v3"] .cc-scroll-top {
   .v3-closing-section-heading { align-items: stretch; flex-direction: column; }
 }
 .v3-module-controls { align-items: end; display: grid; gap: var(--v3-space-3); grid-template-columns: minmax(0, 1fr) minmax(160px, 220px); }
+.v3-suppliers-page { gap: var(--v3-space-section); }
+.v3-suppliers-controls { grid-template-columns: minmax(0, 1fr) minmax(150px, 210px); }
+.v3-supplier-row { align-items: center; display: grid; gap: var(--v3-space-4); grid-template-columns: minmax(0, 1fr) auto; }
+.v3-supplier-row__main { display: grid; gap: var(--v3-space-1); min-width: 0; }
+.v3-supplier-row__main strong { color: var(--v3-color-text-primary); font-size: var(--v3-font-size-md); overflow-wrap: anywhere; }
+.v3-supplier-row__main span, .v3-supplier-row__main small { color: var(--v3-color-text-secondary); font-size: var(--v3-font-size-sm); overflow-wrap: anywhere; }
+.v3-supplier-row__side { align-items: end; display: flex; flex-wrap: wrap; gap: var(--v3-space-2); justify-content: end; text-align: right; }
+.v3-supplier-row__side > strong { color: var(--v3-color-text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v3-supplier-status { border-radius: var(--v3-radius-pill); font-size: var(--v3-font-size-label); font-weight: 700; padding: var(--v3-space-1) var(--v3-space-2); }
+.v3-supplier-status--active { background: var(--v3-color-success-soft); color: var(--v3-color-success); }
+.v3-supplier-status--archived { background: var(--v3-color-surface-subtle); color: var(--v3-color-text-secondary); }
+.v3-supplier-facts { border-bottom: var(--v3-border-width) solid var(--v3-color-border-subtle); display: grid; gap: var(--v3-space-3); padding-bottom: var(--v3-space-4); }
+.v3-supplier-facts dl { display: grid; gap: var(--v3-space-3) var(--v3-space-5); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.v3-supplier-facts dl div { display: grid; gap: var(--v3-space-1); min-width: 0; }
+.v3-supplier-facts dt { color: var(--v3-color-text-secondary); font-size: var(--v3-font-size-label); }
+.v3-supplier-facts dd { color: var(--v3-color-text-primary); font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.v3-supplier-facts > p { color: var(--v3-color-text-secondary); margin: 0; overflow-wrap: anywhere; }
+.v3-supplier-history { display: grid; gap: var(--v3-space-3); }
+.v3-supplier-history .v3-section__header h2 span { color: var(--v3-color-text-secondary); font-size: var(--v3-font-size-sm); font-weight: 500; }
+.v3-supplier-history-row { align-items: center; display: grid; gap: var(--v3-space-4); grid-template-columns: minmax(0, 1fr) auto; }
+.v3-supplier-duplicate-warning { background: var(--v3-color-warning-soft); border-left: var(--v3-border-width) solid var(--v3-color-warning); color: var(--v3-color-text-primary); margin: 0; padding: var(--v3-space-3); }
+.v3-supplier-form .v3-field:last-of-type { grid-column: 1 / -1; }
+.v3-supplier-form .v3-workspace-actions { display: flex; flex-wrap: wrap; gap: var(--v3-space-2); justify-content: end; }
 .v3-payments-page .v3-module-controls { grid-template-columns: minmax(0, 1fr) repeat(2, minmax(148px, 200px)); }
 .v3-payment-row__main, .v3-payment-row__side, .v3-expense-row__main, .v3-expense-row__side { display: grid; gap: var(--v3-space-1); }
 .v3-payment-row__main strong, .v3-payment-row__side > strong, .v3-expense-row__main strong, .v3-expense-row__side > strong { font-size: var(--v3-font-size-md); font-variant-numeric: tabular-nums; }
@@ -865,6 +888,10 @@ html[data-app-surface="v3"] .cc-scroll-top {
   .v3-properties-controls > span { padding-bottom: 0; }
   .v3-module-controls, .v3-form-grid { grid-template-columns: 1fr; }
   .v3-expense-support-form > .v3-action { justify-self: stretch; width: 100%; }
+  .v3-supplier-facts dl { grid-template-columns: 1fr; }
+  .v3-supplier-row, .v3-supplier-history-row { align-items: start; grid-template-columns: minmax(0, 1fr); }
+  .v3-supplier-row__side { align-items: center; justify-content: space-between; text-align: left; }
+  .v3-supplier-form .v3-workspace-actions { display: grid; grid-template-columns: 1fr; }
   .v3-payments-page .v3-module-controls { grid-template-columns: 1fr; }
   .v3-expense-financial-summary dl { gap: var(--v3-space-2); }
   .v3-invoice-row__side { text-align: right; }

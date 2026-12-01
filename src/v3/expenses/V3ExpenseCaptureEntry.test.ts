@@ -57,4 +57,14 @@ describe('N5.1 capture entry contract', () => {
     expect(source).toContain("setConfirmationResult(result)")
     expect(source).toContain('El gasto se guardó, pero no se pudo actualizar la lista. Recarga la vista.')
   })
+
+  it('lets the reviewer explicitly choose one detected duplicate to reuse', () => {
+    expect(source).toContain('Reutilizar un gasto existente')
+    expect(source).toContain('Gasto existente que quieres reutilizar')
+    expect(source).toContain('candidate.expenseId === duplicateExpenseId')
+    expect(source).toContain("value={duplicateExpenseId}")
+    expect(source).not.toContain('duplicates[0] ?? null')
+    expect(source).toContain("setSupplierMasterDecision('NONE')")
+    expect(source).toContain('No se creó otro gasto ni se modificó el proveedor.')
+  })
 })

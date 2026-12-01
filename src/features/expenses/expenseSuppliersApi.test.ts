@@ -14,6 +14,7 @@ function setup(data: unknown = supplier, expenses: unknown[] = []) {
   const insert = vi.fn()
   const update = vi.fn()
   const rpc = vi.fn().mockResolvedValue({ data: { linked: true, reused: false, expense_id: '223e4567-e89b-42d3-a456-426614174000', supplier_id: supplier.id }, error: null })
+  const getUser = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null })
   from.mockImplementation((table: string) => {
     const tableRows = table === 'expenses' ? expenses : rows
     const order = vi.fn().mockResolvedValue({ data: tableRows, error: null })
@@ -21,8 +22,8 @@ function setup(data: unknown = supplier, expenses: unknown[] = []) {
     const select = vi.fn(() => query)
     return { select, insert: insert.mockImplementation(() => ({ select })), update: update.mockImplementation(() => ({ eq: vi.fn(() => ({ select })) })) }
   })
-  mockedGetSupabaseClient.mockReturnValue({ client: { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null }) }, from, rpc } as never, error: null })
-  return { from, insert, update, rpc }
+  mockedGetSupabaseClient.mockReturnValue({ client: { auth: { getUser }, from, rpc } as never, error: null })
+  return { from, insert, update, rpc, getUser }
 }
 
 describe('expense supplier registry API', () => {
@@ -69,6 +70,25 @@ describe('expense supplier registry API', () => {
     expect(history.map((item) => [item.id, item.linkage])).toEqual([
       ['linked', 'linked'], ['name-match', 'name_candidate'], ['tax-id-match', 'tax_id_candidate'],
     ])
+  })
+
+  it('rejects supplier reads and links before issuing requests when no session exists', async () => {
+    const { from, rpc, getUser } = setup()
+    getUser.mockResolvedValue({ data: { user: null }, error: null })
+
+    await expect(listExpenseSuppliers()).rejects.toThrow('Se requiere una sesión autenticada para ver proveedores.')
+    await expect(linkExpenseToSupplier('223e4567-e89b-42d3-a456-426614174000', supplier.id)).rejects.toThrow('Se requiere una sesión autenticada para vincular el gasto.')
+    expect(from).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a financial-role RPC denial without retrying or writing through another path', async () => {
+    const { rpc } = setup()
+    rpc.mockResolvedValue({ data: null, error: { message: '42501: expense_supplier_financial_staff_required' } })
+
+    await expect(linkExpenseToSupplier('223e4567-e89b-42d3-a456-426614174000', supplier.id)).rejects.toThrow('42501: expense_supplier_financial_staff_required')
+    expect(rpc).toHaveBeenCalledOnce()
+    expect(rpc).toHaveBeenCalledWith('link_expense_to_supplier', { p_expense_id: '223e4567-e89b-42d3-a456-426614174000', p_supplier_id: supplier.id })
   })
 
   it('links one unlinked expense through the authenticated audited RPC and validates identifiers first', async () => {

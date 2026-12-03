@@ -888,10 +888,6 @@ html[data-app-surface="v3"] .cc-scroll-top {
   .v3-properties-controls > span { padding-bottom: 0; }
   .v3-module-controls, .v3-form-grid { grid-template-columns: 1fr; }
   .v3-expense-support-form > .v3-action { justify-self: stretch; width: 100%; }
-  .v3-supplier-facts dl { grid-template-columns: 1fr; }
-  .v3-supplier-row, .v3-supplier-history-row { align-items: start; grid-template-columns: minmax(0, 1fr); }
-  .v3-supplier-row__side { align-items: center; justify-content: space-between; text-align: left; }
-  .v3-supplier-form .v3-workspace-actions { display: grid; grid-template-columns: 1fr; }
   .v3-payments-page .v3-module-controls { grid-template-columns: 1fr; }
   .v3-expense-financial-summary dl { gap: var(--v3-space-2); }
   .v3-invoice-row__side { text-align: right; }
@@ -909,6 +905,10 @@ html[data-app-surface="v3"] .cc-scroll-top {
   .v3-property-workspace__media { max-height: 150px; }
   .v3-lead-row { grid-template-columns: minmax(0, 1fr); }
   .v3-lead-row__side { align-items: start; display: flex; flex-wrap: wrap; gap: var(--v3-space-2); }
+  .v3-supplier-facts dl { grid-template-columns: 1fr; }
+  .v3-supplier-row, .v3-supplier-history-row { align-items: start; grid-template-columns: minmax(0, 1fr); }
+  .v3-supplier-row__side { align-items: center; justify-content: space-between; text-align: left; }
+  .v3-supplier-form .v3-workspace-actions { display: grid; grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

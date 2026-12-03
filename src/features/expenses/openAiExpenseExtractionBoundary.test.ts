@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 
 const edgeSource = readFileSync(new URL('../../../supabase/functions/expense-document-openai-extraction/index.ts', import.meta.url), 'utf8')
 const migrationSource = readFileSync(new URL('../../../supabase/migrations/20261002080214_n55_openai_provider_contract.sql', import.meta.url), 'utf8')
+const modernQuotaMigrationSource = readFileSync(new URL('../../../supabase/migrations/20261203114805_allow_modern_secret_quota_rpc_role.sql', import.meta.url), 'utf8')
 
 describe('N5.5 OpenAI security boundary', () => {
   it('requires bearer auth and accepts only a capture document id plus mode', () => {
@@ -57,6 +58,28 @@ describe('N5.5 OpenAI security boundary', () => {
     expect(budget).toBeLessThan(budgetDenied)
     expect(budgetDenied).toBeLessThan(provider)
     expect(edgeSource).toContain("'EXTRACTION_RATE_LIMITED'")
+  })
+
+  it('accepts the effective service role for modern secrets without broadening RPC grants or quota rules', () => {
+    expect(modernQuotaMigrationSource).toContain("current_setting('request.jwt.claim.role', true)")
+    expect(modernQuotaMigrationSource).toContain("current_setting(''role'', true)")
+    expect(modernQuotaMigrationSource).toContain("IS DISTINCT FROM 'service_role'")
+    expect(modernQuotaMigrationSource).toContain("has_function_privilege('service_role'")
+    expect(modernQuotaMigrationSource).toContain("has_function_privilege('authenticated'")
+    expect(modernQuotaMigrationSource).toContain("has_function_privilege('anon'")
+    expect(modernQuotaMigrationSource).toContain('v_user_count >= 5 OR v_project_count >= 30')
+    expect(modernQuotaMigrationSource).toContain('pg_advisory_xact_lock')
+    expect(modernQuotaMigrationSource).toContain('WHERE usage.extraction_id = p_extraction_id AND usage.user_id = p_user_id')
+    expect(modernQuotaMigrationSource).not.toMatch(/^\s*GRANT\s/mu)
+    expect(modernQuotaMigrationSource).not.toMatch(/^\s*REVOKE\s/mu)
+  })
+
+  it('stops on missing auth, staff permission, or failed quota reservation before provider calls', () => {
+    expect(edgeSource).toContain("if (!token) return json({ error: 'AUTH_REQUIRED' }, 401)")
+    expect(edgeSource).toContain("if (staffError) return json({ error: 'ACTIVE_INTERNAL_STAFF_REQUIRED' }, 403)")
+    expect(edgeSource).toContain("if (usageError || !usage)")
+    expect(edgeSource).toContain("if (!usage.allowed)")
+    expect(edgeSource.indexOf('if (!usage.allowed)')).toBeLessThan(edgeSource.indexOf('requestOpenAiExtraction({'))
   })
 
   it('does not confirm or write an expense before human confirmation', () => {

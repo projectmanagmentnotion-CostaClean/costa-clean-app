@@ -3,7 +3,7 @@ import { preflight } from './cors.ts'
 import { buildFreshSuccessResponse, buildReusedSuccessResponse, jsonResponse } from '../expense-document-extraction/responseContract.ts'
 import { OPENAI_DEFAULT_MODEL, OPENAI_MAX_ATTEMPTS_PER_DOCUMENT, OPENAI_MAX_DOCUMENT_BYTES, OPENAI_PROVIDER, OPENAI_PROVIDER_VERSION, requestOpenAiExtraction, type OpenAiExtractionFailureCode } from '../_shared/openaiExpenseExtraction.ts'
 import { validateServerProposal } from '../expense-document-extraction/proposalValidation.ts'
-import { resolveSupabaseLegacyServiceRoleJwt, resolveSupabaseServiceApiKey } from '../_shared/supabaseServiceApiKey.ts'
+import { invokeSupabaseServiceRpc, resolveSupabaseServiceApiKey } from '../_shared/supabaseServiceApiKey.ts'
 
 const SCHEMA_VERSION = 1
 const BUCKET = 'expense-receipts'
@@ -61,18 +61,28 @@ Deno.serve(async (request: Request) => {
   const publishableKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? ''
   const serviceCredential = resolveSupabaseServiceApiKey((name) => Deno.env.get(name))
   const serviceRoleKey = serviceCredential?.value ?? ''
-  const serviceRoleJwt = resolveSupabaseLegacyServiceRoleJwt((name) => Deno.env.get(name))
   const apiKey = Deno.env.get('OPENAI_API_KEY') ?? ''
-  if (!url || !publishableKey || !serviceRoleKey || !serviceRoleJwt || !apiKey) return json({ ...safeError('EXTRACTION_RUNTIME_NOT_CONFIGURED', 'La extracción OpenAI no está configurada.', null) }, 503)
+  const missingSupabaseConfig = [
+    ...(!url ? ['SUPABASE_URL'] : []),
+    ...(!publishableKey ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
+    ...(!serviceRoleKey ? ['SUPABASE_SECRET_KEY'] : []),
+  ]
+  if (missingSupabaseConfig.length > 0) {
+    console.warn('expense_extraction_runtime_configuration_missing', missingSupabaseConfig)
+    return json({ ...safeError('EXTRACTION_RUNTIME_NOT_CONFIGURED', 'La extracción OpenAI no está configurada.', null) }, 503)
+  }
 
   const userClient = createClient(url, publishableKey, { global: { headers: { Authorization: `Bearer ${token}` } } })
   const adminClient = createClient(url, serviceRoleKey)
-  const usageClient = createClient(url, serviceRoleKey, { global: { headers: { Authorization: `Bearer ${serviceRoleJwt}` } } })
   const { data: authData, error: authError } = await userClient.auth.getUser(token)
   if (authError || !authData.user) return json({ error: 'AUTH_INVALID' }, 401)
   const userId = authData.user.id
   const { error: staffError } = await userClient.rpc('require_n52_active_internal_staff')
   if (staffError) return json({ error: 'ACTIVE_INTERNAL_STAFF_REQUIRED' }, 403)
+  if (!apiKey) {
+    console.warn('expense_extraction_runtime_configuration_missing', ['OPENAI_API_KEY'])
+    return json({ ...safeError('EXTRACTION_RUNTIME_NOT_CONFIGURED', 'La extracción OpenAI no está configurada.', null) }, 503)
+  }
 
   const { data: prepared, error: prepareError } = await adminClient.rpc('n52_prepare_extraction', {
     p_capture_document_id: body.captureDocumentId,
@@ -121,10 +131,12 @@ Deno.serve(async (request: Request) => {
     return json({ ...safeError('DOCUMENT_INVALID', 'El documento no cumple los límites admitidos.', null), extractionId: row.extraction_id }, 422)
   }
 
-  const { data: usageReservation, error: usageError } = await usageClient.rpc('reserve_expense_ai_extraction_usage', {
-    p_extraction_id: row.extraction_id,
-    p_user_id: userId,
-  })
+  const { data: usageReservation, error: usageError } = await invokeSupabaseServiceRpc<unknown>(
+    url,
+    serviceCredential!,
+    'reserve_expense_ai_extraction_usage',
+    { p_extraction_id: row.extraction_id, p_user_id: userId },
+  )
   const usage = Array.isArray(usageReservation) ? usageReservation[0] as { allowed?: boolean } | undefined : undefined
   if (usageError || !usage) {
     await markFailure(adminClient, row.extraction_id, userId, 'EXTRACTION_PROVIDER_UNAVAILABLE', 'No se pudo comprobar el límite de uso de IA.', null)

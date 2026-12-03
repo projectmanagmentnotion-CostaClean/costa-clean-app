@@ -77,3 +77,43 @@ export function supabaseServiceApiHeaders(
     ...(contentType ? { 'Content-Type': contentType } : {}),
   }
 }
+
+export type SupabaseRpcResult<T> =
+  | { data: T; error: null }
+  | { data: null; error: { status: number | null; payload: unknown } }
+
+/**
+ * Invoke a server-only RPC with the API-key header. Modern sb_secret keys are
+ * opaque API keys, not JWTs, so they must not be copied into Authorization.
+ */
+export async function invokeSupabaseServiceRpc<T>(
+  supabaseUrl: string,
+  credential: SupabaseServiceApiKey,
+  rpcName: string,
+  args: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SupabaseRpcResult<T>> {
+  if (!/^[a-z][a-z0-9_]*$/iu.test(rpcName)) {
+    return { data: null, error: { status: null, payload: null } }
+  }
+
+  let endpoint: URL
+  try {
+    endpoint = new URL(`/rest/v1/rpc/${rpcName}`, supabaseUrl)
+  } catch {
+    return { data: null, error: { status: null, payload: null } }
+  }
+
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers: supabaseServiceApiHeaders(credential, 'application/json'),
+      body: JSON.stringify(args),
+    })
+    const payload: unknown = await response.json().catch(() => null)
+    if (!response.ok) return { data: null, error: { status: response.status, payload } }
+    return { data: payload as T, error: null }
+  } catch {
+    return { data: null, error: { status: null, payload: null } }
+  }
+}

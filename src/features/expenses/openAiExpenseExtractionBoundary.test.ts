@@ -11,6 +11,32 @@ describe('N5.5 OpenAI security boundary', () => {
     expect(edgeSource).not.toContain('receipt_file_path')
     expect(edgeSource).not.toContain('owner_id')
     expect(edgeSource).not.toContain('bucket')
+    expect(edgeSource).toContain("if (!token) return json({ error: 'AUTH_REQUIRED' }, 401)")
+  })
+
+  it('requires user authentication and active internal staff before state or budget operations', () => {
+    const auth = edgeSource.indexOf('userClient.auth.getUser(token)')
+    const staff = edgeSource.indexOf("userClient.rpc('require_n52_active_internal_staff')")
+    const prepare = edgeSource.indexOf("adminClient.rpc('n52_prepare_extraction'")
+    const privateDownload = edgeSource.indexOf("adminClient.storage.from(BUCKET).download(row.storage_path)")
+    const reserve = edgeSource.indexOf('invokeSupabaseServiceRpc<unknown>')
+    const provider = edgeSource.indexOf('requestOpenAiExtraction({')
+    expect(auth).toBeGreaterThan(-1)
+    expect(auth).toBeLessThan(staff)
+    expect(staff).toBeLessThan(prepare)
+    expect(prepare).toBeLessThan(reserve)
+    expect(privateDownload).toBeLessThan(reserve)
+    expect(reserve).toBeLessThan(provider)
+    expect(edgeSource).toContain("if (staffError) return json({ error: 'ACTIVE_INTERNAL_STAFF_REQUIRED' }, 403)")
+  })
+
+  it('uses the modern secret API key for the usage RPC without requiring a legacy role JWT', () => {
+    expect(edgeSource).toContain('invokeSupabaseServiceRpc')
+    expect(edgeSource).not.toContain('resolveSupabaseLegacyServiceRoleJwt')
+    expect(edgeSource).not.toContain('serviceRoleJwt')
+    expect(edgeSource).toContain("console.warn('expense_extraction_runtime_configuration_missing', missingSupabaseConfig)")
+    expect(edgeSource).not.toContain('console.warn(\'expense_extraction_runtime_configuration_missing\', serviceRoleKey')
+    expect(edgeSource).toContain("'EXTRACTION_RATE_LIMITED'")
   })
 
   it('derives ownership and storage path server-side before downloading private bytes', () => {
@@ -24,10 +50,12 @@ describe('N5.5 OpenAI security boundary', () => {
   })
 
   it('reserves an atomic daily AI budget before calling the external provider', () => {
-    const budget = edgeSource.indexOf("rpc('reserve_expense_ai_extraction_usage'")
+    const budget = edgeSource.indexOf("'reserve_expense_ai_extraction_usage'")
+    const budgetDenied = edgeSource.indexOf('if (!usage.allowed)')
     const provider = edgeSource.indexOf('requestOpenAiExtraction(')
     expect(budget).toBeGreaterThan(-1)
-    expect(budget).toBeLessThan(provider)
+    expect(budget).toBeLessThan(budgetDenied)
+    expect(budgetDenied).toBeLessThan(provider)
     expect(edgeSource).toContain("'EXTRACTION_RATE_LIMITED'")
   })
 

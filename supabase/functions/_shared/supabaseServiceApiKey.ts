@@ -9,6 +9,26 @@ const SECRET_PREFIX = 'sb_secret_'
 const LEGACY_JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u
 
 /**
+ * Resolve the legacy service-role JWT for RPCs that explicitly validate the
+ * `service_role` JWT claim. Modern `sb_secret_*` API keys are not JWTs and
+ * cannot satisfy that database-side claim check.
+ */
+export function resolveSupabaseLegacyServiceRoleJwt(env: EnvReader): string | null {
+  const legacyKey = env('SUPABASE_SERVICE_ROLE_KEY')?.trim()
+  if (!legacyKey || !LEGACY_JWT_PATTERN.test(legacyKey)) return null
+
+  try {
+    const payloadSegment = legacyKey.split('.')[1].replace(/-/gu, '+').replace(/_/gu, '/')
+    const payload = JSON.parse(atob(payloadSegment.padEnd(Math.ceil(payloadSegment.length / 4) * 4, '='))) as unknown
+    return payload && typeof payload === 'object' && !Array.isArray(payload) && 'role' in payload && payload.role === 'service_role'
+      ? legacyKey
+      : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Resolve a server-only Supabase key without ever logging its value.
  * Prefer an explicitly configured secret key, then Supabase's injected key
  * map, and retain the legacy service-role JWT as a migration fallback.

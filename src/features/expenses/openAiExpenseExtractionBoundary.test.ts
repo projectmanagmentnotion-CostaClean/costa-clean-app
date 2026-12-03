@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 const edgeSource = readFileSync(new URL('../../../supabase/functions/expense-document-openai-extraction/index.ts', import.meta.url), 'utf8')
 const migrationSource = readFileSync(new URL('../../../supabase/migrations/20261002080214_n55_openai_provider_contract.sql', import.meta.url), 'utf8')
-const modernQuotaMigrationSource = readFileSync(new URL('../../../supabase/migrations/20261203114805_allow_modern_secret_quota_rpc_role.sql', import.meta.url), 'utf8')
+const modernQuotaMigrationSource = readFileSync(new URL('../../../supabase/migrations/20261203115654_allow_modern_secret_quota_rpc_role.sql', import.meta.url), 'utf8')
 
 describe('N5.5 OpenAI security boundary', () => {
   it('requires bearer auth and accepts only a capture document id plus mode', () => {

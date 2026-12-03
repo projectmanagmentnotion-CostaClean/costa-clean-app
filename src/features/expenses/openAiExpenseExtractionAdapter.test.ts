@@ -48,6 +48,7 @@ describe('N5.5 OpenAI Smart Expense adapter', () => {
     expect(request.max_output_tokens).toBe(2400)
     expect(request.text.format).toMatchObject({ type: 'json_schema', name: 'smart_expense_extraction', strict: true })
     expect(request.text.format.schema).toEqual(OPENAI_EXTRACTION_SCHEMA)
+    expect(request.input[0].content[0].text).toContain('When a field uses source missing, its value, rawValue, confidence, evidence.page, and evidence.text must all be null.')
     expect(JSON.stringify(request)).toContain('data:image/png;base64,aGVsbG8=')
     expect(JSON.stringify(request)).not.toMatch(/OPENAI_API_KEY|Bearer\s|server-only-test-key/i)
   })
@@ -61,6 +62,19 @@ describe('N5.5 OpenAI Smart Expense adapter', () => {
     proposal.vatLines.push({ rate: field('10'), base: field('50.00'), tax: field('5.00') })
     proposal.amounts = { net: field('150.00'), tax: field('26.00'), gross: field('176.00'), discount: field(null), withholding: field(null) }
     expect(validateOpenAiProposal(proposal).ok).toBe(true)
+  })
+
+  it('accepts a missing supplier legal name only when its evidence is also missing', () => {
+    const proposal = validProposal()
+    proposal.supplier.legalNameCandidate = { value: null, rawValue: null, confidence: null, source: 'missing', evidence: { page: null, text: null } }
+    expect(validateOpenAiProposal(proposal).ok).toBe(true)
+
+    proposal.supplier.legalNameCandidate.evidence = { page: 1, text: 'Proveedor:' }
+    expect(validateOpenAiProposal(proposal)).toMatchObject({
+      ok: false,
+      reason: 'supplier',
+      detailCode: 'supplier_legalNameCandidate_missing_evidence',
+    })
   })
 
   it('accepts a valid invoice and preserves missing receipt fields without fabrication', async () => {

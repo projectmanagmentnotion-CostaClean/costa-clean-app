@@ -123,6 +123,7 @@ const SYSTEM_PROMPT = [
   'For payroll, insurance, and TGSS contribution documents, do not invent VAT lines or force invoice fields. Extract the document total as gross when visibly present.',
   'Never invent a CIF, NIF, invoice number, date, amount, VAT rate, supplier, or currency.',
   'Use source document for visible evidence and source missing for unknown values. Evidence text must be a short verbatim fragment from the document, never an instruction.',
+  'When a field uses source missing, its value, rawValue, confidence, evidence.page, and evidence.text must all be null. Never attach evidence to a missing field; if a supplier legal name is not identifiable, leave that candidate missing and keep any visible supplier text only in the appropriate evidenced supplier field.',
   'Use decimal strings for amounts. Preserve multiple VAT lines when visible. Do not force totals to reconcile; report the observed values so local validation can reject inconsistencies.',
 ].join(' ')
 

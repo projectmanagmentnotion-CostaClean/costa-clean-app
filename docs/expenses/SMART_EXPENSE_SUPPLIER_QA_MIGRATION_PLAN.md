@@ -1,6 +1,6 @@
 # Smart Expenses and Suppliers V1 — QA migration plan
 
-Status: prepared, not executed. Target: Supabase QA project `kpvvydthlxupjjqqdpxy` only. Production is out of scope.
+Status: this plan records the preparation state from 2026-12-01. A later read-only migration-history check on 2026-12-04 confirms the five planned migrations were applied in Supabase QA `kpvvydthlxupjjqqdpxy`; do not replay them. Production remains out of scope.
 
 ## Reconciliation evidence (2026-12-01)
 
@@ -14,6 +14,20 @@ The read-only QA migration list contains the existing N51–N55 chain under thes
 - `20261002095036` `n55_openai_provider_contract`
 
 Do not replay or rewrite those entries. QA's current migration list has no `20261201…` versions. A targeted read-only schema query found the existing base `confirm_expense_capture(uuid,uuid,uuid,uuid,text,text,uuid,jsonb)`, but no `expense_vat_lines`, `expense_ai_extraction_usage`, `expense_suppliers`, `expenses.supplier_id`, `confirm_expense_capture_with_supplier(...)`, or `reserve_expense_ai_extraction_usage(...)`. The current `expenses.document_type_check` also lacks the additional document types accepted by the local capture contract. The read-only current function definition has the same signature, auth/financial-role guards, owner/session/document/normalization checks and locked idempotency flow as the local replacement; it does not yet validate/store `vat_lines` or record the new expense audit event. Thus five new local migrations remain unapplied.
+
+## QA migration state (read-only, 2026-12-04)
+
+The current QA migration history contains these five planned migrations under the recorded QA versions:
+
+| QA version | Migration name |
+|---|---|
+| `20261201161800` | `smart_expense_capture_audit_and_document_types` |
+| `20261201161828` | `smart_expense_ai_usage_caps` |
+| `20261201161852` | `smart_expense_supplier_master` |
+| `20261201162736` | `smart_expense_capture_supplier_confirmation` |
+| `20261201162758` | `link_existing_expense_supplier` |
+
+This is a read-only reconciliation of existing history. It does not repair or rewrite migration records. The applied QA versions must not be inferred to be Production history.
 
 ## Exact ordered artifacts
 
@@ -29,7 +43,7 @@ Verify each SHA-256 immediately before execution. Apply one artifact at a time, 
 
 These are not all pure `CREATE` migrations: item 1 deliberately replaces the body of an existing same-signature RPC and widens a check constraint; item 3 adds a constraint value. The read-only comparison verified that item 1 preserves the currently installed RPC's signature, authentication, financial-role check, idempotency, and session/document/normalization ownership contract, while adding VAT-line validation/storage and the expense audit event. Re-capture the exact QA function definition and the `expenses.document_type_check` in the change record immediately before applying item 1; do not proceed if either has changed since this reconciliation.
 
-## Execution procedure (QA only)
+## Historical execution procedure (QA only)
 
 1. Reconfirm target ref `kpvvydthlxupjjqqdpxy`, active/healthy status, current migration history, and the five absent objects listed above. Confirm the five versions are still absent. Do not use `supabase db push`, generic migration repair, `schema_migrations` edits, branch merge, Production, or another project.
 2. Read and save the current `pg_get_functiondef` result for the core confirmation RPC, the `expenses.document_type_check` definition, and existing relevant ACL/RLS state as a QA-only pre-change record. Record all five artifact hashes above.
@@ -60,7 +74,7 @@ Use only a designated disposable QA identity and disposable capture/expense. Do 
 5. Verify the original PDF/image remains in private `expense-receipts`, with capture path and SHA-256 tied to the capture document; verify anonymous and unrelated-user reads are denied.
 6. Clean only the designated synthetic fixture using its approved cleanup procedure; verify no fixture expense, supplier, capture, or audit rows remain. Preserve existing QA records.
 
-The database tool's migration apply and the synthetic QA behavior run each require their own explicit QA-only approval. This plan has not executed either operation.
+The initial plan did not itself execute a migration. The current QA migration history above records later approved applications. The synthetic behavior run remains a separate QA certification activity; it does not authorize applying these migrations again.
 
 ## Isolated Vercel Preview plan (not deployed)
 

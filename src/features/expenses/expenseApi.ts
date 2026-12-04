@@ -200,13 +200,18 @@ export async function updateExpense(
 
   const payload = normalizeExpenseUpdatePayload(input)
 
-  const { error: updateError } = await client
+  const { data: updatedExpense, error: updateError } = await client
     .from('expenses')
     .update(payload)
     .eq('id', expenseId)
+    .select('id')
+    .maybeSingle()
 
   if (updateError) {
     throw new Error(updateError.message)
+  }
+  if (!updatedExpense?.id) {
+    throw new Error('No se pudo actualizar el gasto. Puede que no exista o que no tengas permisos.')
   }
 
   await recordAuditEvent({

@@ -16,6 +16,8 @@ The repository also contains [`20261204150000_expense_capture_storage_guard.sql`
 
 The original adaptation SQL must be recovered from its authoring/approval artifact or a trusted immutable execution record before the QA history can be documented byte-for-byte. Do not reconstruct it from catalog state, replace the migration record, or edit remote migration history to make filenames match.
 
+The canonical local artifacts' SHA-256 values were independently recomputed in this checkout and match the values above. The executed adaptation remains recorded only by its prior reported hash until its exact source bytes are recovered; this document does not claim that hash is independently reproducible.
+
 ## QA cancellation finding
 
 An authenticated owner flow created two synthetic capture sessions while substituting a synthetic document. One earlier session became `CANCELLED` while its Storage object remained. The active Preview code calls `cancel_expense_capture_session` before Storage `remove`; the database cancellation changes session status before returning its paths. The current QA Storage guard then prevents the required post-cancellation read/removal path. This leaves an orphan.
@@ -24,15 +26,24 @@ The local correction prepared for PR #38 in commit `1ea5a1152ffd4159184709c302d3
 
 ## Financial-role enforcement risk
 
-The operator login displayed the expense edit action and opened the full editor; no submit was made. Source review found that `src/features/expenses/expenseApi.ts` implements `updateExpense()` as a direct `expenses.update(...)` call and then records an audit event. The repository migration `20260723160000_client_portal_security_boundary.sql` defines the `Internal staff update` policy on `public.expenses` using only `portal_private.is_active_internal_staff(auth.uid())`, with no financial-role predicate.
+The operator login displayed the expense edit action and opened the full editor; no submit was made. Live QA catalog inspection then showed the current `Internal staff update` policy uses `expense_staff_access(true)`, which requires exactly one active membership and `internal_staff_role_can_write_financially(role)`. The current `Internal staff read` policy uses `app_private.is_active_internal_staff(auth.uid())`, which does not filter by role. Grants provide `authenticated` SELECT/INSERT/UPDATE; row authorization is determined by RLS. This supersedes the older source-only assumption from the checked-in 2026-07 boundary migration, but does not prove browser behavior for each temporary user.
 
-This is a material source-level risk, not proof of the live QA policy: later QA-only state may add a restrictive policy or otherwise differ from the checked-in chain. Before marking operator financial-write denial PASS, inspect the live QA `pg_policies` and table grants, then run one authorized operator update against a disposable synthetic expense and verify both rejection and unchanged row/audit state. Do not use any existing QA business expense. If the live path accepts the update, stop and prepare a separately authorized QA security correction; do not broaden or alter Production access.
+Source review found that `src/features/expenses/expenseApi.ts` implements `updateExpense()` as a direct `expenses.update(...)` call. Before the local follow-up fix, it then recorded an audit event without selecting an affected row. A zero-row RLS-filtered update could therefore be reported as success and create a misleading audit event. The local follow-up change requires a returned expense ID before recording audit; it does not change RLS or server authorization.
+
+The current policy definition supports the expected operator write denial, but the live role behavior remains untested. Before marking operator financial-write denial PASS, run one authorized operator update against a disposable synthetic expense and verify rejection plus unchanged row/audit state. Do not use any existing QA business expense. If the live path accepts the update, stop and prepare a separately authorized QA security correction; do not broaden or alter Production access.
 
 ## Telemetry contract from code
 
 The PR's `expense-document-openai-extraction` handler writes model, request start/completion times, token counts, estimated USD cost and pricing-rate version to `expense_ai_extraction_usage` after the provider response. It leaves `billed_cost_usd` null. The write uses the trusted Edge `adminClient`; failure is logged with a bounded event and does not expose telemetry values. The telemetry migration adds nonnegative checks for token/cost fields and limits table grants to `service_role` (including column-scoped updates).
 
 No additional paid request was made for this certification. Therefore a new end-to-end row containing live token/cost values has not been verified. Historical billed cost remains unavailable; estimated and billed cost are separate fields.
+
+### Live QA metadata check (read-only, 2026-12-04)
+
+- `expense_ai_extraction_usage` exists with the expected model, request timestamps, input/cached-input/output/reasoning/total token counts, estimated and billed USD costs, and pricing-rate version columns.
+- The table has primary/unique/foreign-key constraints and nonnegative checks for token counts and costs. RLS is enabled and forced; no row policies are installed. Table grants are present for `service_role` and the table owner `postgres`; no `anon` or `authenticated` table grants were returned.
+- `expense-document-openai-extraction` is active at Edge version 18 with `verify_jwt=true`. Its deployed bundle metadata hash is `9bf35f44c07efd9604099dce632f544c544ac41b72f5f907d78afe78a7be8ea2`. Read-only source inspection confirms the handler writes telemetry through its server-side admin client, leaves `billed_cost_usd` null, and emits a bounded warning if the update fails.
+- These metadata/source checks do not prove a new successful provider response populated token values. No additional provider request was made and no quota was changed.
 
 ## Production sequence — plan only
 
@@ -51,6 +62,7 @@ Before a future separately authorized Production change:
 ## Evidence limits
 
 - The QA SQL adaptation's exact bytes and reproducible hash remain a blocker.
-- QA browser evidence is partial: authenticated owner upload/read succeeded; the cancellation orphan was reproduced; operator edit UI was visible but no write was attempted. The live operator database denial, full role matrix, same-path upsert, synthetic receipt replacement, foreign-owner denial and no-membership/anonymous Storage denial are not certified.
-- The local cancellation fix passed its focused tests, lint and build, but requires an authorized QA Preview deployment and live retest.
+- QA browser evidence is partial: authenticated owner upload/read succeeded; the cancellation orphan was reproduced; operator edit UI was visible but no write was attempted. Live policy metadata supports finance-only writes and active-staff reads, but the live operator database denial, full role matrix, same-path upsert, synthetic receipt replacement, foreign-owner denial and no-membership/anonymous Storage denial are not certified.
+- QA's current active memberships include owner, admin, finance and operator roles; this catalog count is not evidence that each role's Storage operations were exercised.
+- The local cancellation fix and zero-row expense-update/audit guard passed focused tests, lint and build, but the current QA Preview still runs the earlier build. A QA-only Preview deploy and live retest are required before the new cancellation sequence can be certified.
 - Production migration ordering remains conditional on an exact read-only Production dependency/prestate review; this document is not an application authorization.

@@ -20,7 +20,13 @@ The original adaptation SQL must be recovered from its authoring/approval artifa
 
 An authenticated owner flow created two synthetic capture sessions while substituting a synthetic document. One earlier session became `CANCELLED` while its Storage object remained. The active Preview code calls `cancel_expense_capture_session` before Storage `remove`; the database cancellation changes session status before returning its paths. The current QA Storage guard then prevents the required post-cancellation read/removal path. This leaves an orphan.
 
-The local correction in PR follow-up commit `1ea5a1152ffd4159184709c302d37520054a3676` selects only the authenticated user's RLS-visible `storage_path` values, validates the canonical `captures/<session UUID>/<sha256>` path, removes those objects, and only then calls the cancellation RPC. A Storage error leaves the session active. If the RPC fails after removal, retrying removal of the absent path can proceed to cancellation. This does not widen RLS or add privileged client access. It has not yet been deployed to QA or exercised against the live Storage policy.
+The local correction prepared for PR #38 in commit `1ea5a1152ffd4159184709c302d37520054a3676` selects only the authenticated user's RLS-visible `storage_path` values, validates the canonical `captures/<session UUID>/<sha256>` path, removes those objects, and only then calls the cancellation RPC. A Storage error leaves the session active. If the RPC fails after removal, retrying removal of the absent path can proceed to cancellation. This does not widen RLS or add privileged client access. It has not yet been deployed to QA or exercised against the live Storage policy.
+
+## Financial-role enforcement risk
+
+The operator login displayed the expense edit action and opened the full editor; no submit was made. Source review found that `src/features/expenses/expenseApi.ts` implements `updateExpense()` as a direct `expenses.update(...)` call and then records an audit event. The repository migration `20260723160000_client_portal_security_boundary.sql` defines the `Internal staff update` policy on `public.expenses` using only `portal_private.is_active_internal_staff(auth.uid())`, with no financial-role predicate.
+
+This is a material source-level risk, not proof of the live QA policy: later QA-only state may add a restrictive policy or otherwise differ from the checked-in chain. Before marking operator financial-write denial PASS, inspect the live QA `pg_policies` and table grants, then run one authorized operator update against a disposable synthetic expense and verify both rejection and unchanged row/audit state. Do not use any existing QA business expense. If the live path accepts the update, stop and prepare a separately authorized QA security correction; do not broaden or alter Production access.
 
 ## Telemetry contract from code
 
@@ -45,6 +51,6 @@ Before a future separately authorized Production change:
 ## Evidence limits
 
 - The QA SQL adaptation's exact bytes and reproducible hash remain a blocker.
-- QA browser evidence is partial: authenticated owner upload/read succeeded; the cancellation orphan was reproduced. The full role matrix, same-path upsert, synthetic receipt replacement, foreign-owner denial and no-membership/anonymous Storage denial are not certified.
+- QA browser evidence is partial: authenticated owner upload/read succeeded; the cancellation orphan was reproduced; operator edit UI was visible but no write was attempted. The live operator database denial, full role matrix, same-path upsert, synthetic receipt replacement, foreign-owner denial and no-membership/anonymous Storage denial are not certified.
 - The local cancellation fix passed its focused tests, lint and build, but requires an authorized QA Preview deployment and live retest.
 - Production migration ordering remains conditional on an exact read-only Production dependency/prestate review; this document is not an application authorization.

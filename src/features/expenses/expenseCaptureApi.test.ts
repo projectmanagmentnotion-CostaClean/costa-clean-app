@@ -4,7 +4,7 @@ import { getSupabaseClient } from '../../lib/supabase'
 import { createFixtureExtractionProvider } from './expenseExtractionProvider'
 import { normalizeExpenseProposal } from './expenseNormalization'
 import { buildConfirmedExpensePayload, normalizeExpenseProposalReview } from './expenseConfirmation'
-import { attachExpenseCaptureDocument, confirmExpenseCapture, createExpenseCaptureSession } from './expenseCaptureApi'
+import { attachExpenseCaptureDocument, cancelExpenseCaptureSession, confirmExpenseCapture, createExpenseCaptureSession } from './expenseCaptureApi'
 import type { ExpenseCaptureDocumentContract, ExpenseCaptureSessionContract } from './expenseCaptureFoundation'
 
 vi.mock('../../lib/supabase', () => ({ getSupabaseClient: vi.fn() }))
@@ -104,6 +104,50 @@ describe('N5.5 capture API synthetic PDF/image flow', () => {
       confirmed: false, supplierCandidate: null, duplicateDecision: 'CREATE_NEW', duplicateCandidate: null,
       category: 'materiales', description: 'No guardar', paymentMethod: 'card', payload: {} as never,
     })).rejects.toThrow('La confirmación humana es obligatoria.')
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('removes owned capture objects before cancelling the session', async () => {
+    const events: string[] = []
+    const storagePath = `captures/${session.id}/${'a'.repeat(64)}`
+    const rpc = vi.fn(async (name: string) => {
+      events.push(`rpc:${name}`)
+      return name === 'cancel_expense_capture_session' ? { data: { id: session.id, status: 'CANCELLED' }, error: null } : { data: null, error: { message: 'unexpected RPC' } }
+    })
+    const select = vi.fn(() => {
+      events.push('db:select-documents')
+      return { eq: vi.fn(async () => ({ data: [{ storage_path: storagePath }], error: null })) }
+    })
+    const remove = vi.fn(async (paths: string[]) => {
+      events.push('storage:remove')
+      expect(paths).toEqual([storagePath])
+      return { error: null }
+    })
+    const client = {
+      rpc,
+      from: vi.fn(() => ({ select })),
+      storage: { from: vi.fn(() => ({ remove })) },
+    }
+    mockedGetSupabaseClient.mockReturnValue({ client: client as never, error: null })
+
+    await cancelExpenseCaptureSession(session.id)
+
+    expect(events).toEqual(['db:select-documents', 'storage:remove', 'rpc:cancel_expense_capture_session'])
+    expect(client.from).toHaveBeenCalledWith('expense_capture_documents')
+    expect(rpc).toHaveBeenCalledWith('cancel_expense_capture_session', { p_capture_session_id: session.id })
+  })
+
+  it('keeps the session active when Storage removal fails', async () => {
+    const rpc = vi.fn()
+    const storagePath = `captures/${session.id}/${'a'.repeat(64)}`
+    const client = {
+      rpc,
+      from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(async () => ({ data: [{ storage_path: storagePath }], error: null })) })) })),
+      storage: { from: vi.fn(() => ({ remove: vi.fn(async () => ({ error: { message: 'storage denied' } })) })) },
+    }
+    mockedGetSupabaseClient.mockReturnValue({ client: client as never, error: null })
+
+    await expect(cancelExpenseCaptureSession(session.id)).rejects.toThrow('storage denied')
     expect(rpc).not.toHaveBeenCalled()
   })
 })

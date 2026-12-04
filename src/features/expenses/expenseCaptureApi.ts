@@ -54,13 +54,33 @@ export async function attachExpenseCaptureDocument(session: ExpenseCaptureSessio
 }
 
 export async function cancelExpenseCaptureSession(sessionId: string): Promise<void> {
-  const { data, error } = await getClient().rpc('cancel_expense_capture_session', { p_capture_session_id: sessionId })
-  if (error) throw new Error(error.message)
-  const paths = Array.isArray(data?.storage_paths) ? data.storage_paths.filter((path: unknown): path is string => typeof path === 'string') : []
+  const client = getClient()
+  const { data: documents, error: documentsError } = await client
+    .from('expense_capture_documents')
+    .select('storage_path')
+    .eq('capture_session_id', sessionId)
+  if (documentsError) throw new Error(documentsError.message)
+
+  const expectedPrefix = `captures/${sessionId}/`
+  const paths = Array.isArray(documents)
+    ? documents.map((document: { storage_path?: unknown }) => document.storage_path)
+      .filter((path: unknown): path is string => typeof path === 'string' && path.startsWith(expectedPrefix) && /^[0-9a-f-]{36}\/[0-9a-f]{64}$/u.test(path.slice('captures/'.length)))
+    : []
+  if (Array.isArray(documents) && paths.length !== documents.length) {
+    throw new Error('Las rutas de los documentos de captura no son válidas.')
+  }
+
+  // Storage authorization checks the session while it is active. Remove owned
+  // objects first; if that fails, leave the session active so the user can retry.
   if (paths.length) {
-    const { error: removeError } = await getClient().storage.from(EXPENSE_CAPTURE_BUCKET).remove(paths)
+    const { error: removeError } = await client.storage.from(EXPENSE_CAPTURE_BUCKET).remove(paths)
     if (removeError) throw new Error(removeError.message)
   }
+
+  // If cancellation fails after removal, the active session can be retried:
+  // removing an already-absent object is safe, then this RPC can complete.
+  const { error } = await client.rpc('cancel_expense_capture_session', { p_capture_session_id: sessionId })
+  if (error) throw new Error(error.message)
 }
 
 export interface ConfirmExpenseCaptureResult {

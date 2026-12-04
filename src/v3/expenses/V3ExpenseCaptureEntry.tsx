@@ -95,6 +95,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [extractionState, setExtractionState] = useState<'IDLE' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED'>('IDLE')
+  const [extractionRetryable, setExtractionRetryable] = useState(false)
   const [proposal, setProposal] = useState<ExtractionProposal | null>(null)
   const [normalizationId, setNormalizationId] = useState<string | null>(null)
   const [normalizationState, setNormalizationState] = useState<'IDLE' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED'>('IDLE')
@@ -169,7 +170,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
     if (uploadInputRef.current) uploadInputRef.current.value = ''
     if (cameraInputRef.current) cameraInputRef.current.value = ''
     setPreviewUrl(null); setSession(null); setDocument(null); setFile(null); setStatus('IDLE')
-    setExtractionState('IDLE'); setProposal(null); setNormalizationId(null); setNormalizationState('IDLE'); setNormalizedProposal(null)
+    setExtractionState('IDLE'); setExtractionRetryable(false); setProposal(null); setNormalizationId(null); setNormalizationState('IDLE'); setNormalizedProposal(null)
     setReviewEdits({ documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierContactName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [] })
     setCategory('otros'); setDescription(''); setPaymentMethod('other'); setNotes(''); setConfirmed(false); setDuplicateDecision('CREATE_NEW'); setDuplicateExpenseId('')
     setSupplierMasterDecision('NONE'); setSupplierId('')
@@ -190,10 +191,12 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
 
   async function extractDocument() {
     if (!session || !document || !file) return
+    const extractionMode = extractionRetryable ? 'retry' : 'extract'
+    setExtractionRetryable(false)
     setError(null); setExtractionState('PROCESSING'); setNormalizationState('IDLE'); setNormalizationId(null); setNormalizedProposal(null); setReviewEdits({ documentType: 'UNKNOWN', supplierName: '', supplierTaxId: '', supplierTradingName: '', supplierContactName: '', supplierEmail: '', supplierPhone: '', supplierAddress: '', supplierWebsite: '', invoiceNumber: '', concept: '', issueDate: '', net: '', tax: '', gross: '', vatLines: [] }); setConfirmationResult(null); setConfirmed(false); setDuplicateDecision('CREATE_NEW'); setDuplicateExpenseId('')
     try {
-      const result = await createOpenAiExpenseExtractionClient().requestExtraction({ captureDocumentId: document.id, captureSessionId: session.id, originalFilename: file.name, mimeType: file.type, sizeBytes: file.size, sha256: document.sha256 })
-      if (!result.ok) { setProposal(null); setExtractionState('FAILED'); setError(result.errorMessageSafe); return }
+      const result = await createOpenAiExpenseExtractionClient().requestExtraction({ captureDocumentId: document.id, captureSessionId: session.id, originalFilename: file.name, mimeType: file.type, sizeBytes: file.size, sha256: document.sha256 }, extractionMode)
+      if (!result.ok) { setProposal(null); setExtractionState('FAILED'); setExtractionRetryable(result.retryable === true); setError(result.errorMessageSafe); return }
       setProposal(result.proposal); setExtractionState('SUCCEEDED'); setNormalizationState('PROCESSING'); setConfirmationError(null)
       const normalized = await createExpenseNormalizationClient().requestNormalization(result.extractionId)
       if (!normalized.ok) { setNormalizationState('FAILED'); setError(normalized.errorMessageSafe); return }
@@ -240,6 +243,14 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
     }))
   }
 
+  function addVatLine() {
+    setReviewEdits((current) => ({ ...current, vatLines: [...current.vatLines, { rate: '', base: '', tax: '' }] }))
+  }
+
+  function removeVatLine(index: number) {
+    setReviewEdits((current) => ({ ...current, vatLines: current.vatLines.filter((_, lineIndex) => lineIndex !== index) }))
+  }
+
   if (session && document && file) {
     const currency = proposal?.invoice.currency.value ?? null
     const isNonVatDocument = ['PAYROLL', 'INSURANCE', 'TGSS_CONTRIBUTION'].includes(reviewedProposal?.documentType.normalizedValue ?? '')
@@ -274,8 +285,10 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
               <V3Field label="Tipo IVA %"><V3Input inputMode="decimal" value={line.rate} onChange={(event) => updateVatLine(index, 'rate', event.target.value)} required /></V3Field>
               <V3Field label="Base de la línea"><V3Input inputMode="decimal" value={line.base} onChange={(event) => updateVatLine(index, 'base', event.target.value)} required /></V3Field>
               <V3Field label="IVA de la línea"><V3Input inputMode="decimal" value={line.tax} onChange={(event) => updateVatLine(index, 'tax', event.target.value)} required /></V3Field>
+              <V3SecondaryAction onClick={() => removeVatLine(index)}>Eliminar línea de IVA {index + 1}</V3SecondaryAction>
             </fieldset>
           ))}
+          <V3SecondaryAction onClick={addVatLine}>Añadir línea de IVA</V3SecondaryAction>
           </>}
           <V3Field label={isNonVatDocument ? 'Importe total' : 'Total'}><V3Input inputMode="decimal" value={reviewEdits.gross} onChange={(event) => updateReviewEdit('gross', event.target.value)} required /></V3Field>
           <V3Field label="Categoría"><V3Select value={category} onChange={(event) => setCategory(event.target.value)}>{expenseCategories.map((value) => <option key={value} value={value}>{value}</option>)}</V3Select></V3Field>
@@ -289,7 +302,7 @@ export function V3ExpenseCaptureEntry({ expenses, onRefresh, onComplete, onManua
           {confirmationError ? <p className="v3-inline-message" role="alert">{confirmationError}</p> : null}
           <V3ActionGroup><V3PrimaryAction onClick={() => void confirmCapture()} disabled={confirming || normalizationState !== 'SUCCEEDED' || reviewedProposal.reviewStatus === 'BLOCKED' || (reviewedProposal.reconciliation.status !== 'MATCH' && !(isNonVatDocument && reviewedProposal.reconciliation.status === 'INSUFFICIENT_DATA'))}>{confirming ? 'Guardando gasto…' : 'Confirmar y guardar gasto'}</V3PrimaryAction></V3ActionGroup>
         </section>
-      ) : null}{confirmationResult ? <section className="v3-expense-extraction-proposal" aria-label="Resultado de confirmación" data-entity-id={confirmationResult.expense_id}><p className="v3-inline-message" role="status">{duplicateDecision === 'USE_EXISTING' ? 'Se reutilizó el gasto existente. No se creó otro gasto ni se modificó el proveedor.' : 'Gasto guardado correctamente'}{confirmationResult.reused ? ' · Confirmación repetida segura.' : ''}</p>{confirmationError ? <p className="v3-inline-message v3-inline-message--warning" role="alert">{confirmationError}</p> : null}<V3PrimaryAction onClick={onComplete}>Volver a gastos</V3PrimaryAction></section> : null}{error ? <p className="v3-inline-message" role="alert">{error} <button type="button" className="v3-expense-capture-inline-action" onClick={onManual}>Continuar manualmente</button></p> : null}<V3ActionGroup>{!confirmationResult ? <V3PrimaryAction onClick={() => void extractDocument()} disabled={extractionState === 'PROCESSING' || normalizationState === 'PROCESSING'}>{normalizationState === 'PROCESSING' ? 'Normalizando documento…' : extractionState === 'PROCESSING' ? 'Analizando documento…' : normalizedProposal ? 'Volver a analizar' : 'Extraer datos'}</V3PrimaryAction> : null}{!confirmationResult ? <><V3SecondaryAction onClick={() => void discardCapture()} disabled={extractionState === 'PROCESSING' || normalizationState === 'PROCESSING' || confirming}>Cancelar captura</V3SecondaryAction><V3SecondaryAction onClick={() => void replaceDocument()} disabled={extractionState === 'PROCESSING' || normalizationState === 'PROCESSING' || confirming}>Sustituir documento</V3SecondaryAction></> : null}</V3ActionGroup></V3Page>
+      ) : null}{confirmationResult ? <section className="v3-expense-extraction-proposal" aria-label="Resultado de confirmación" data-entity-id={confirmationResult.expense_id}><p className="v3-inline-message" role="status">{duplicateDecision === 'USE_EXISTING' ? 'Se reutilizó el gasto existente. No se creó otro gasto ni se modificó el proveedor.' : 'Gasto guardado correctamente'}{confirmationResult.reused ? ' · Confirmación repetida segura.' : ''}</p>{confirmationError ? <p className="v3-inline-message v3-inline-message--warning" role="alert">{confirmationError}</p> : null}<V3PrimaryAction onClick={onComplete}>Volver a gastos</V3PrimaryAction></section> : null}{error ? <p className="v3-inline-message" role="alert">{error} <button type="button" className="v3-expense-capture-inline-action" onClick={onManual}>Continuar manualmente</button></p> : null}<V3ActionGroup>{!confirmationResult ? <V3PrimaryAction onClick={() => void extractDocument()} disabled={extractionState === 'PROCESSING' || normalizationState === 'PROCESSING'}>{normalizationState === 'PROCESSING' ? 'Normalizando documento…' : extractionState === 'PROCESSING' ? 'Analizando documento…' : extractionRetryable ? 'Reintentar extracción' : normalizedProposal ? 'Volver a analizar' : 'Extraer datos'}</V3PrimaryAction> : null}{!confirmationResult ? <><V3SecondaryAction onClick={() => void discardCapture()} disabled={extractionState === 'PROCESSING' || normalizationState === 'PROCESSING' || confirming}>Cancelar captura</V3SecondaryAction><V3SecondaryAction onClick={() => void replaceDocument()} disabled={extractionState === 'PROCESSING' || normalizationState === 'PROCESSING' || confirming}>Sustituir documento</V3SecondaryAction></> : null}</V3ActionGroup></V3Page>
   }
 
   return <V3Page className="v3-expense-capture-page"><V3PageTitle eyebrow="Captura documental" title="Preparar un gasto" description="El soporte se guarda de forma privada para revisión posterior. También puedes continuar con el alta manual." /><section className="v3-expense-capture-choices" aria-label="Opciones de captura"><button type="button" className="v3-expense-capture-choice v3-expense-capture-choice--primary" onClick={() => { move('SELECTING'); cameraInputRef.current?.click() }} disabled={status === 'UPLOADING' || status === 'VALIDATING'}><strong>Hacer foto</strong><span>Fotografía un ticket o factura</span></button><button type="button" className="v3-expense-capture-choice" onClick={() => { move('SELECTING'); uploadInputRef.current?.click() }} disabled={status === 'UPLOADING' || status === 'VALIDATING'}><strong>Subir ticket o factura</strong><span>PDF o imagen desde el dispositivo</span></button><V3SecondaryAction onClick={onManual} disabled={status === 'UPLOADING' || status === 'VALIDATING'}>Continuar manualmente</V3SecondaryAction></section><input ref={cameraInputRef} className="v3-visually-hidden" type="file" accept="image/*" capture="environment" aria-label="Hacer foto del ticket o factura" onChange={(event) => { const selected = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void handleFile('camera', selected) }} /><input ref={uploadInputRef} className="v3-visually-hidden" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label="Subir ticket o factura" onChange={(event) => { const selected = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void handleFile('upload', selected) }} />{error ? <p className="v3-inline-message" role="alert">{error} <button type="button" className="v3-expense-capture-inline-action" onClick={onManual}>Continuar manualmente</button></p> : null}<V3ActionGroup><V3SecondaryAction onClick={onCancel}>Cancelar</V3SecondaryAction></V3ActionGroup></V3Page>

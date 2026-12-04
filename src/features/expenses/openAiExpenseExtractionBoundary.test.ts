@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 const edgeSource = readFileSync(new URL('../../../supabase/functions/expense-document-openai-extraction/index.ts', import.meta.url), 'utf8')
 const migrationSource = readFileSync(new URL('../../../supabase/migrations/20261002080214_n55_openai_provider_contract.sql', import.meta.url), 'utf8')
 const modernQuotaMigrationSource = readFileSync(new URL('../../../supabase/migrations/20261203115654_allow_modern_secret_quota_rpc_role.sql', import.meta.url), 'utf8')
+const telemetryMigrationSource = readFileSync(new URL('../../../supabase/migrations/20261204150100_expense_ai_usage_token_telemetry.sql', import.meta.url), 'utf8')
 
 describe('N5.5 OpenAI security boundary', () => {
   it('requires bearer auth and accepts only a capture document id plus mode', () => {
@@ -58,6 +59,17 @@ describe('N5.5 OpenAI security boundary', () => {
     expect(budget).toBeLessThan(budgetDenied)
     expect(budgetDenied).toBeLessThan(provider)
     expect(edgeSource).toContain("'EXTRACTION_RATE_LIMITED'")
+  })
+
+  it('stores token and timestamp telemetry without document content and separates billed cost', () => {
+    expect(edgeSource).toContain('input_tokens: usage?.inputTokens ?? null')
+    expect(edgeSource).toContain('output_tokens: usage?.outputTokens ?? null')
+    expect(edgeSource).toContain('estimated_cost_usd: estimateOpenAiCostUsd')
+    expect(edgeSource).toContain('billed_cost_usd: null')
+    expect(telemetryMigrationSource).toContain('grant update (')
+    expect(telemetryMigrationSource).toContain('pricing_rate_version text')
+    expect(telemetryMigrationSource).not.toContain('raw_text')
+    expect(telemetryMigrationSource).not.toContain('proposal')
   })
 
   it('accepts the effective service role for modern secrets without broadening RPC grants or quota rules', () => {

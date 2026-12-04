@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.99.2'
 import { preflight } from './cors.ts'
 import { buildFreshSuccessResponse, buildReusedSuccessResponse, jsonResponse } from '../expense-document-extraction/responseContract.ts'
-import { OPENAI_DEFAULT_MODEL, OPENAI_MAX_ATTEMPTS_PER_DOCUMENT, OPENAI_MAX_DOCUMENT_BYTES, OPENAI_PROVIDER, OPENAI_PROVIDER_VERSION, requestOpenAiExtraction, type OpenAiExtractionFailureCode } from '../_shared/openaiExpenseExtraction.ts'
+import { OPENAI_DEFAULT_MODEL, OPENAI_MAX_ATTEMPTS_PER_DOCUMENT, OPENAI_MAX_DOCUMENT_BYTES, OPENAI_PROVIDER, OPENAI_PROVIDER_VERSION, requestOpenAiExtraction, type OpenAiExtractionFailureCode, type OpenAiUsageTelemetry } from '../_shared/openaiExpenseExtraction.ts'
 import { validateServerProposal } from '../expense-document-extraction/proposalValidation.ts'
 import { invokeSupabaseServiceRpc, resolveSupabaseServiceApiKey } from '../_shared/supabaseServiceApiKey.ts'
 
@@ -14,6 +14,14 @@ type RuntimeRow = { action: string; extraction_id: string; capture_session_id: s
 const json = (body: JsonRecord, status = 200) => jsonResponse(body, status)
 const safeFailureStatus = (code: OpenAiExtractionFailureCode) => code === 'EXTRACTION_TIMEOUT' ? 504 : code === 'EXTRACTION_PROVIDER_UNAVAILABLE' || code === 'EXTRACTION_RATE_LIMITED' ? 503 : 422
 const safeError = (errorCode: string, errorMessageSafe: string, metadata: JsonRecord | null = null) => ({ ok: false, errorCode, errorMessageSafe, metadata })
+const isRetryableFailure = (code: string, attempt: number) => attempt < OPENAI_MAX_ATTEMPTS_PER_DOCUMENT
+  && ['EXTRACTION_TIMEOUT', 'EXTRACTION_PROVIDER_UNAVAILABLE', 'INVALID_PROVIDER_RESPONSE'].includes(code)
+const estimateOpenAiCostUsd = (model: string, usage: OpenAiUsageTelemetry | null) => {
+  if (model !== 'gpt-4o-mini' || !usage || usage.inputTokens === null || usage.cachedInputTokens === null || usage.outputTokens === null) return null
+  const cachedInputTokens = Math.min(usage.cachedInputTokens, usage.inputTokens)
+  const uncachedInputTokens = usage.inputTokens - cachedInputTokens
+  return Number(((uncachedInputTokens * 0.15 + cachedInputTokens * 0.075 + usage.outputTokens * 0.60) / 1_000_000).toFixed(10))
+}
 
 async function readBody(request: Request) {
   const contentType = request.headers.get('Content-Type')?.toLowerCase() ?? ''
@@ -104,7 +112,10 @@ Deno.serve(async (request: Request) => {
       const reused = buildReusedSuccessResponse(existing, row.extraction_id, row.attempt)
       return reused ? json(reused) : json({ error: 'EXTRACTION_STATE_UNAVAILABLE' }, 500)
     }
-    if (row.status === 'FAILED') return json({ ...safeError(existing?.error_code ?? 'EXTRACTION_FAILED', existing?.error_message_safe ?? 'La extracción ha fallado.', null), extractionId: row.extraction_id, attempt: row.attempt }, 422)
+    if (row.status === 'FAILED') {
+      const errorCode = existing?.error_code ?? 'EXTRACTION_FAILED'
+      return json({ ...safeError(errorCode, existing?.error_message_safe ?? 'La extracción ha fallado.', null), extractionId: row.extraction_id, attempt: row.attempt, retryable: isRetryableFailure(errorCode, row.attempt) }, 422)
+    }
     if (row.status !== 'PENDING') return json({ ok: false, status: row.status, extractionId: row.extraction_id, attempt: row.attempt, metadata: null }, 202)
   }
 
@@ -148,11 +159,27 @@ Deno.serve(async (request: Request) => {
   }
 
   const model = Deno.env.get('OPENAI_EXPENSE_EXTRACTION_MODEL') || OPENAI_DEFAULT_MODEL
+  const requestStartedAt = new Date().toISOString()
   const result = await requestOpenAiExtraction({ apiKey, model, document: { filename: canonicalFilename(row.original_filename), mimeType: row.mime_type, sizeBytes: bytes.byteLength, base64: toBase64(bytes) } })
+  const usage = result.usage ?? null
+  const telemetryUpdate = await adminClient.from('expense_ai_extraction_usage').update({
+    model: result.ok ? result.model : model,
+    request_started_at: requestStartedAt,
+    request_completed_at: new Date().toISOString(),
+    input_tokens: usage?.inputTokens ?? null,
+    cached_input_tokens: usage?.cachedInputTokens ?? null,
+    output_tokens: usage?.outputTokens ?? null,
+    reasoning_output_tokens: usage?.reasoningOutputTokens ?? null,
+    total_tokens: usage?.totalTokens ?? null,
+    estimated_cost_usd: estimateOpenAiCostUsd(result.ok ? result.model : model, usage),
+    billed_cost_usd: null,
+    pricing_rate_version: model === 'gpt-4o-mini' ? 'openai-public-pricing-2026-12-04' : null,
+  }).eq('extraction_id', row.extraction_id).eq('user_id', userId)
+  if (telemetryUpdate.error) console.warn('expense_ai_usage_telemetry_update_failed')
   if (!result.ok) {
     if (result.diagnosticCode) console.warn('expense_extraction_validation_rejected', result.diagnosticCode, result.diagnosticDetailCode ?? 'none')
     await markFailure(adminClient, row.extraction_id, userId, result.errorCode, result.errorMessageSafe, model)
-    return json({ ...safeError(result.errorCode, result.errorMessageSafe, null), extractionId: row.extraction_id, attempt: row.attempt }, safeFailureStatus(result.errorCode))
+    return json({ ...safeError(result.errorCode, result.errorMessageSafe, null), extractionId: row.extraction_id, attempt: row.attempt, retryable: isRetryableFailure(result.errorCode, row.attempt) }, safeFailureStatus(result.errorCode))
   }
 
   const { error: updateError } = await adminClient.from('expense_capture_extractions').update({ status: 'SUCCEEDED', proposal: result.proposal, model: result.model, completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', row.extraction_id).eq('created_by', userId)

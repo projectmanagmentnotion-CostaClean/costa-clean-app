@@ -31,8 +31,8 @@ function validProposal() {
   }
 }
 
-function responseFor(proposal: unknown) {
-  return new Response(JSON.stringify({ output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(proposal) }] }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+function responseFor(proposal: unknown, usage?: Record<string, unknown>) {
+  return new Response(JSON.stringify({ ...(usage ? { usage } : {}), output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(proposal) }] }] }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 
 const document = { filename: 'invoice.png', mimeType: 'image/png', sizeBytes: 100, base64: 'aGVsbG8=' }
@@ -92,6 +92,23 @@ describe('N5.5 OpenAI Smart Expense adapter', () => {
     const receiptResult = await requestOpenAiExtraction({ apiKey: 'server-only-test-key', document: { ...document, filename: 'receipt.jpg', mimeType: 'image/jpeg' }, fetchImpl: vi.fn().mockResolvedValue(responseFor(receipt)) })
     expect(receiptResult).toMatchObject({ ok: true })
     if (receiptResult.ok) expect((receiptResult.proposal as { invoice: { concept: { source: string }; number: { source: string } } }).invoice.number.source).toBe('missing')
+  })
+
+  it('returns only numeric token usage metadata for future cost telemetry', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(responseFor(validProposal(), {
+      input_tokens: 120,
+      input_tokens_details: { cached_tokens: 20 },
+      output_tokens: 45,
+      output_tokens_details: { reasoning_tokens: 5 },
+      total_tokens: 165,
+      private_provider_field: 'must not escape',
+    }))
+
+    const result = await requestOpenAiExtraction({ apiKey: 'server-only-test-key', document, fetchImpl })
+
+    expect(result).toMatchObject({ ok: true, model: 'gpt-4o-mini', usage: { inputTokens: 120, cachedInputTokens: 20, outputTokens: 45, reasoningOutputTokens: 5, totalTokens: 165 } })
+    expect(JSON.stringify(result)).not.toContain('private_provider_field')
+    expect(JSON.stringify(result)).not.toContain('must not escape')
   })
 
   it.each([

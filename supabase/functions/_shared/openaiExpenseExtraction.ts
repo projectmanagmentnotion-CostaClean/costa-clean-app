@@ -15,6 +15,14 @@ export type OpenAiDocumentInput = {
   base64: string
 }
 
+export type OpenAiUsageTelemetry = {
+  inputTokens: number | null
+  cachedInputTokens: number | null
+  outputTokens: number | null
+  reasoningOutputTokens: number | null
+  totalTokens: number | null
+}
+
 export type OpenAiExtractionFailureCode =
   | 'EXTRACTION_RUNTIME_NOT_CONFIGURED'
   | 'DOCUMENT_INVALID'
@@ -49,8 +57,8 @@ type SupplierFieldFailureRule = 'object' | 'keys' | 'value' | 'raw_value' | 'con
 export type OpenAiSupplierDiagnosticDetailCode = 'supplier_object' | 'supplier_keys' | `supplier_${SupplierFieldName}_${SupplierFieldFailureRule}`
 
 export type OpenAiExtractionResult =
-  | { ok: true; proposal: JsonRecord; model: string }
-  | { ok: false; errorCode: OpenAiExtractionFailureCode; errorMessageSafe: string; statusCode?: number; diagnosticCode?: OpenAiProposalDiagnosticCode; diagnosticDetailCode?: OpenAiSupplierDiagnosticDetailCode }
+  | { ok: true; proposal: JsonRecord; model: string; usage: OpenAiUsageTelemetry | null }
+  | { ok: false; errorCode: OpenAiExtractionFailureCode; errorMessageSafe: string; statusCode?: number; diagnosticCode?: OpenAiProposalDiagnosticCode; diagnosticDetailCode?: OpenAiSupplierDiagnosticDetailCode; usage?: OpenAiUsageTelemetry | null }
 
 type OpenAiExtractionFailureResult = Extract<OpenAiExtractionResult, { ok: false }>
 
@@ -127,7 +135,7 @@ const SYSTEM_PROMPT = [
   'Use decimal strings for amounts. Preserve multiple VAT lines when visible. Do not force totals to reconcile; report the observed values so local validation can reject inconsistencies.',
 ].join(' ')
 
-const safeFailure = (errorCode: OpenAiExtractionFailureCode, errorMessageSafe: string, statusCode?: number): OpenAiExtractionFailureResult => ({ ok: false, errorCode, errorMessageSafe, statusCode })
+const safeFailure = (errorCode: OpenAiExtractionFailureCode, errorMessageSafe: string, statusCode?: number, usage?: OpenAiUsageTelemetry | null): OpenAiExtractionFailureResult => ({ ok: false, errorCode, errorMessageSafe, statusCode, ...(usage !== undefined ? { usage } : {}) })
 
 const isRecord = (value: unknown): value is JsonRecord => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 const isConfidence = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1)
@@ -272,6 +280,24 @@ function readOutputText(response: JsonRecord): { text?: string; refusal?: boolea
   return {}
 }
 
+function safeTokenCount(value: unknown): number | null {
+  return Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null
+}
+
+function readUsageTelemetry(response: JsonRecord): OpenAiUsageTelemetry | null {
+  const usage = response.usage
+  if (!isRecord(usage)) return null
+  const inputDetails = isRecord(usage.input_tokens_details) ? usage.input_tokens_details : {}
+  const outputDetails = isRecord(usage.output_tokens_details) ? usage.output_tokens_details : {}
+  return {
+    inputTokens: safeTokenCount(usage.input_tokens),
+    cachedInputTokens: safeTokenCount(inputDetails.cached_tokens),
+    outputTokens: safeTokenCount(usage.output_tokens),
+    reasoningOutputTokens: safeTokenCount(outputDetails.reasoning_tokens),
+    totalTokens: safeTokenCount(usage.total_tokens),
+  }
+}
+
 export async function requestOpenAiExtraction({
   apiKey,
   document,
@@ -297,17 +323,18 @@ export async function requestOpenAiExtraction({
       signal: controller.signal,
     })
     const payload = await response.json().catch(() => null) as JsonRecord | null
+    const usage = payload ? readUsageTelemetry(payload) : null
     if (response.status === 401 || response.status === 403) return safeFailure('EXTRACTION_PROVIDER_UNAVAILABLE', 'El proveedor OpenAI no autorizó la solicitud.', response.status)
     if (response.status === 429) return safeFailure('EXTRACTION_RATE_LIMITED', 'El proveedor OpenAI está temporalmente limitado.', response.status)
     if (!response.ok || !payload) return safeFailure('EXTRACTION_PROVIDER_UNAVAILABLE', 'El proveedor OpenAI no está disponible.', response.status)
     const output = readOutputText(payload)
-    if (output.refusal) return safeFailure('EXTRACTION_REFUSED', 'El proveedor OpenAI rechazó la extracción.', 422)
-    if (!output.text) return safeFailure('INVALID_PROVIDER_RESPONSE', 'La respuesta OpenAI no contiene una propuesta válida.', 422)
+    if (output.refusal) return safeFailure('EXTRACTION_REFUSED', 'El proveedor OpenAI rechazó la extracción.', 422, usage)
+    if (!output.text) return { ...safeFailure('INVALID_PROVIDER_RESPONSE', 'La respuesta OpenAI no contiene una propuesta válida.', 422), usage }
     let proposal: unknown
-    try { proposal = JSON.parse(output.text) } catch { return safeFailure('INVALID_PROVIDER_RESPONSE', 'La respuesta OpenAI no contiene JSON válido.', 422) }
+    try { proposal = JSON.parse(output.text) } catch { return { ...safeFailure('INVALID_PROVIDER_RESPONSE', 'La respuesta OpenAI no contiene JSON válido.', 422), usage } }
     const checked = validateOpenAiProposal(proposal)
-    if (!checked.ok) return { ...safeFailure('INVALID_PROVIDER_RESPONSE', 'La propuesta OpenAI no supera la validación local.', 422), diagnosticCode: checked.reason, ...(checked.detailCode ? { diagnosticDetailCode: checked.detailCode } : {}) }
-    return { ok: true, proposal: checked.proposal, model }
+    if (!checked.ok) return { ...safeFailure('INVALID_PROVIDER_RESPONSE', 'La propuesta OpenAI no supera la validación local.', 422), usage, diagnosticCode: checked.reason, ...(checked.detailCode ? { diagnosticDetailCode: checked.detailCode } : {}) }
+    return { ok: true, proposal: checked.proposal, model, usage }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return safeFailure('EXTRACTION_TIMEOUT', 'La extracción OpenAI agotó el tiempo permitido.', 504)
     return safeFailure('EXTRACTION_PROVIDER_UNAVAILABLE', 'No se pudo contactar con el proveedor OpenAI.')

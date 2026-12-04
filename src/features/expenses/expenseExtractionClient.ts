@@ -47,7 +47,10 @@ function readSafeError(value: unknown): ExtractionProviderResult | null {
     'EXTRACTION_FAILED',
   ]
   if (!allowedCodes.includes(errorCode as ExtractionErrorCode)) return null
-  return { ok: false, errorCode: errorCode as ExtractionErrorCode, errorMessageSafe, metadata: null }
+  const extractionId = typeof record.extractionId === 'string' ? record.extractionId : undefined
+  const attempt = Number.isInteger(record.attempt) && Number(record.attempt) > 0 ? Number(record.attempt) : undefined
+  const retryable = record.retryable === true && extractionId !== undefined && attempt !== undefined
+  return { ok: false, errorCode: errorCode as ExtractionErrorCode, errorMessageSafe, metadata: null, ...(extractionId ? { extractionId } : {}), ...(attempt !== undefined ? { attempt } : {}), ...(record.retryable === true || record.retryable === false ? { retryable } : {}) }
 }
 
 function parseSuccess(value: unknown): ExtractionProviderResult | null {

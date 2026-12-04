@@ -58,6 +58,21 @@ describe('N5.1 capture entry contract', () => {
     expect(source).toContain('El gasto se guardó, pero no se pudo actualizar la lista. Recarga la vista.')
   })
 
+  it('retries only after a persisted server marked retryable extraction failure', () => {
+    expect(source).toContain("const extractionMode = extractionRetryable ? 'retry' : 'extract'")
+    expect(source).toContain('setExtractionRetryable(result.retryable === true)')
+    expect(source).toContain('Reintentar extracción')
+  })
+
+  it('lets reviewers add or remove VAT lines while retaining amount reconciliation', () => {
+    expect(source).toContain('function addVatLine()')
+    expect(source).toContain('function removeVatLine(index: number)')
+    expect(source).toContain('Añadir línea de IVA')
+    expect(source).toContain('Eliminar línea de IVA')
+    expect(source).toContain("reviewedProposal.reconciliation.status !== 'MATCH'")
+    expect(source).toContain("['PAYROLL', 'INSURANCE', 'TGSS_CONTRIBUTION']")
+  })
+
   it('lets the reviewer explicitly choose one detected duplicate to reuse', () => {
     expect(source).toContain('Reutilizar un gasto existente')
     expect(source).toContain('Gasto existente que quieres reutilizar')

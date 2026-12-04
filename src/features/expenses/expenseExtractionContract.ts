@@ -87,7 +87,7 @@ export interface ExtractionProviderInput {
 
 export type ExtractionProviderResult =
   | { ok: true; extractionId: string; attempt: number; proposal: ExtractionProposal; metadata: ExtractionProviderMetadata }
-  | { ok: false; errorCode: ExtractionErrorCode; errorMessageSafe: string; metadata: ExtractionProviderMetadata | null }
+  | { ok: false; errorCode: ExtractionErrorCode; errorMessageSafe: string; metadata: ExtractionProviderMetadata | null; extractionId?: string; attempt?: number; retryable?: boolean }
 
 export interface ExtractionAttemptIdentity {
   captureDocumentId: string

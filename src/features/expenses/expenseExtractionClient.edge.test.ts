@@ -82,6 +82,13 @@ describe('N5.2 frontend to Edge connection', () => {
     expect(result).toMatchObject({ ok: false, errorCode: 'EXTRACTION_PROVIDER_UNAVAILABLE' })
   })
 
+  it('preserves retry eligibility only when the server returns a persisted attempt identity', async () => {
+    invoke.mockResolvedValue({ data: { ok: false, errorCode: 'INVALID_PROVIDER_RESPONSE', errorMessageSafe: 'La propuesta no es válida.', extractionId: 'extraction-1', attempt: 1, retryable: true, metadata: null }, error: null })
+    await expect(createOpenAiExpenseExtractionClient().requestExtraction(input)).resolves.toMatchObject({ ok: false, extractionId: 'extraction-1', attempt: 1, retryable: true })
+    invoke.mockResolvedValue({ data: { ok: false, errorCode: 'INVALID_PROVIDER_RESPONSE', errorMessageSafe: 'La propuesta no es válida.', extractionId: 'extraction-1', attempt: 2, retryable: false, metadata: null }, error: null })
+    await expect(createOpenAiExpenseExtractionClient().requestExtraction(input)).resolves.toMatchObject({ ok: false, extractionId: 'extraction-1', attempt: 2, retryable: false })
+  })
+
   it('preserves a canonical safe error from FunctionsHttpError.context', async () => {
     invoke.mockResolvedValue({
       data: null,

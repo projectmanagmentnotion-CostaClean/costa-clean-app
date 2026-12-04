@@ -54,6 +54,9 @@ export async function attachExpenseCaptureDocument(session: ExpenseCaptureSessio
 }
 
 export async function cancelExpenseCaptureSession(sessionId: string): Promise<void> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(sessionId)) {
+    throw new Error('El identificador de la captura no es válido.')
+  }
   const client = getClient()
   const { data: documents, error: documentsError } = await client
     .from('expense_capture_documents')
@@ -64,7 +67,7 @@ export async function cancelExpenseCaptureSession(sessionId: string): Promise<vo
   const expectedPrefix = `captures/${sessionId}/`
   const paths = Array.isArray(documents)
     ? documents.map((document: { storage_path?: unknown }) => document.storage_path)
-      .filter((path: unknown): path is string => typeof path === 'string' && path.startsWith(expectedPrefix) && /^[0-9a-f-]{36}\/[0-9a-f]{64}$/u.test(path.slice('captures/'.length)))
+      .filter((path: unknown): path is string => typeof path === 'string' && path.startsWith(expectedPrefix) && /^[0-9a-f]{64}$/u.test(path.slice(expectedPrefix.length)))
     : []
   if (Array.isArray(documents) && paths.length !== documents.length) {
     throw new Error('Las rutas de los documentos de captura no son válidas.')

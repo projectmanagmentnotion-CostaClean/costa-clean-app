@@ -150,4 +150,20 @@ describe('N5.5 capture API synthetic PDF/image flow', () => {
     await expect(cancelExpenseCaptureSession(session.id)).rejects.toThrow('storage denied')
     expect(rpc).not.toHaveBeenCalled()
   })
+
+  it('refuses to remove a document path from a different capture session', async () => {
+    const rpc = vi.fn()
+    const remove = vi.fn()
+    const foreignPath = `captures/123e4567-e89b-42d3-a456-426614174099/${'a'.repeat(64)}`
+    const client = {
+      rpc,
+      from: vi.fn(() => ({ select: vi.fn(() => ({ eq: vi.fn(async () => ({ data: [{ storage_path: foreignPath }], error: null })) })) })),
+      storage: { from: vi.fn(() => ({ remove })) },
+    }
+    mockedGetSupabaseClient.mockReturnValue({ client: client as never, error: null })
+
+    await expect(cancelExpenseCaptureSession(session.id)).rejects.toThrow('Las rutas de los documentos de captura no son válidas.')
+    expect(remove).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
 })

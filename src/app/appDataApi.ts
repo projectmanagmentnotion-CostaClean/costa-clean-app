@@ -73,7 +73,14 @@ function groupInvoiceLines(lines: NonNullable<InvoiceListItem['lines']>) {
 }
 
 export async function listLeads(): Promise<LeadListItem[]> {
-  return fetchSupabaseRestList<LeadListItem>('leads?select=id,display_code,full_name,phone,email,city,status,archived_at,public_intake_last_submission_id,converted_client_id,converted_at&order=created_at.desc')
+  const baseSelect = 'id,display_code,full_name,phone,email,city,status,archived_at,public_intake_last_submission_id,converted_client_id,converted_at'
+  try {
+    return await fetchSupabaseRestList<LeadListItem>(`leads?select=${baseSelect},customer_type&order=created_at.desc`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (!message.includes('REST 400') || !message.includes('customer_type')) throw error
+    return fetchSupabaseRestList<LeadListItem>(`leads?select=${baseSelect}&order=created_at.desc`)
+  }
 }
 
 async function fetchLeadDraftsWithSession(path: string): Promise<LeadDraftRecord[]> {

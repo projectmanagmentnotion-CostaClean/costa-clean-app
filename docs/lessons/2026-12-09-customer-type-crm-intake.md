@@ -35,3 +35,7 @@ operativa ni a las entidades posteriores. La validación de integración debe
 seguir el dato hasta cada consumidor real, conservando compatibilidad cuando
 está ausente. No propongo todavía una regla al framework maestro: esta evidencia
 procede de un solo recorrido y necesita más casos antes de generalizarse.
+
+## Verificación operativa V3
+
+El recorrido desde el Preview web QA creó dos intakes sintéticos y enlazó un borrador CRM por cada uno; `normalized_input.customerType` conservó `particular` y `empresa`. La inspección autenticada de la ficha V3 descubrió que la interfaz activa no estaba usando el componente legacy que ya mostraba el dato: tampoco leía `leads.customer_type` en su consulta. Se corrigió la lectura con fallback para esquemas anteriores y se añadió la clasificación a los datos del workspace V3, sin inventar valor cuando falta. Pruebas focalizadas, lint y build pasan; falta validar esta nueva versión en el Preview, completar la conversión autenticada y limpiar los fixtures antes de declarar QA completo.

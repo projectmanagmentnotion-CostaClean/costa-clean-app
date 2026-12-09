@@ -1,5 +1,6 @@
 ﻿export interface LeadListItem {
   id: string
+  customer_type?: 'particular' | 'empresa' | null
   display_code: string | null
   full_name: string
   phone: string

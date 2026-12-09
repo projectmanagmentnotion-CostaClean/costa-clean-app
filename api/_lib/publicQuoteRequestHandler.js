@@ -197,7 +197,27 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
         })
       }
 
-      const { normalizedInput, normalizedPhone } = normalizeRequestInput(rawBody.normalizedInput || rawBody)
+      const requestInput = rawBody.normalizedInput && typeof rawBody.normalizedInput === 'object'
+        ? { ...rawBody.normalizedInput }
+        : { ...rawBody }
+      const customerTypeCandidates = [
+        requestInput.customerType,
+        requestInput.customer_type,
+        rawBody.customerType,
+        rawBody.customer_type,
+      ].filter((value) => value !== undefined && value !== null && value !== '')
+      const normalizedCustomerTypes = customerTypeCandidates.map((value) =>
+        typeof value === 'string' ? value.trim().toLocaleLowerCase('es-ES') : '',
+      )
+      if (normalizedCustomerTypes.some((value) => value !== 'particular' && value !== 'empresa')
+        || new Set(normalizedCustomerTypes).size > 1) {
+        return res.status(400).json({
+          error: 'La solicitud contiene campos incompletos.',
+          fieldErrors: { customerType: 'Selecciona Particular o Empresa.' },
+        })
+      }
+      if (normalizedCustomerTypes.length > 0) requestInput.customerType = normalizedCustomerTypes[0]
+      const { normalizedInput, normalizedPhone } = normalizeRequestInput(requestInput)
       const validationErrors = validateInput(normalizedInput, normalizedPhone)
       if (Object.keys(validationErrors).length > 0) {
         return res.status(400).json({ error: 'La solicitud contiene campos incompletos.', fieldErrors: validationErrors })

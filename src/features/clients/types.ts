@@ -1,4 +1,5 @@
 export interface ClientListItem {
+  customer_type?: 'particular' | 'empresa' | null
   id: string
   display_code: string | null
   created_at?: string

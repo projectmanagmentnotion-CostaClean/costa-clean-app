@@ -28,7 +28,11 @@ interface ActionStatus {
 }
 
 function getDraftPricing(leadDraft: LeadDraftRecord) {
-  return leadDraft.pricing_breakdown ?? leadDraft.quote_draft_seed.pricingBreakdown ?? calculatePricing(leadDraft.normalized_input)
+  const storedPricing = leadDraft.pricing_breakdown ?? leadDraft.quote_draft_seed.pricingBreakdown
+  if (storedPricing && typeof storedPricing.subtotal === 'number' && typeof storedPricing.taxAmount === 'number' && typeof storedPricing.total === 'number') {
+    return storedPricing
+  }
+  return calculatePricing(leadDraft.normalized_input)
 }
 
 function getEmailSubject(leadDraft: LeadDraftRecord): string {
@@ -397,6 +401,7 @@ export function LeadDraftCards({
 
         <div className="cc-intake-draft-card__body">
           <div className="cc-intake-draft-grid">
+            {input.customerType ? <div><span>Tipo de cliente</span><strong>{input.customerType === 'empresa' ? 'Empresa' : 'Particular'}</strong></div> : null}
             <div><span>Servicio</span><strong>{input.serviceNeedLabel ?? 'Sin dato'}</strong></div>
             <div><span>Propiedad</span><strong>{input.propertyType ?? 'Sin dato'}</strong></div>
             <div><span>Metros</span><strong>{input.sqmBand ?? 'Sin dato'}</strong></div>

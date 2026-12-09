@@ -1,8 +1,10 @@
 export type PublicIntakeSource = 'public_quote_form' | 'public_quote_request' | 'google_forms_csv' | 'google_form_import'
 
 export type PreferredQuoteChannel = 'email' | 'whatsapp' | 'phone' | 'both' | 'unknown'
+export type CustomerType = 'particular' | 'empresa'
 
 export interface QuoteRequestNormalizedInput {
+  customerType?: CustomerType | null
   submittedAt: string | null
   fullName: string
   phone: string

@@ -109,9 +109,14 @@ export function normalizePhone(value) {
 
 export function normalizeRequestInput(input) {
   const phone = normalizePhone(input?.phone)
+  const rawCustomerType = input?.customerType ?? input?.customer_type
+  const customerType = typeof rawCustomerType === 'string'
+    ? rawCustomerType.trim().toLocaleLowerCase('es-ES')
+    : null
 
   return {
     normalizedInput: {
+      customerType: customerType === 'particular' || customerType === 'empresa' ? customerType : null,
       submittedAt: normalizeText(input?.submittedAt) || new Date().toISOString(),
       fullName: normalizeRequiredText(input?.fullName),
       phone: phone.raw,
@@ -252,6 +257,9 @@ export function buildLeadPayload(input, normalizedPhone, intakeSubmissionId, pri
     last_intake_submission_id: intakeSubmissionId,
     preferred_quote_channel: input.preferredQuoteChannel,
     pricing_version: pricing.version,
+    ...(input.customerType === 'particular' || input.customerType === 'empresa'
+      ? { customer_type: input.customerType }
+      : {}),
   }
 
   if (existingLead) {
@@ -264,6 +272,9 @@ export function buildLeadPayload(input, normalizedPhone, intakeSubmissionId, pri
       normalized_phone: normalizedPhone,
       public_intake_last_submission_id: intakeSubmissionId,
       public_intake_metadata: metadata,
+      ...(input.customerType === 'particular' || input.customerType === 'empresa'
+        ? { customer_type: input.customerType }
+        : {}),
     }
   }
 
@@ -281,5 +292,8 @@ export function buildLeadPayload(input, normalizedPhone, intakeSubmissionId, pri
     normalized_phone: normalizedPhone,
     public_intake_last_submission_id: intakeSubmissionId,
     public_intake_metadata: metadata,
+    ...(input.customerType === 'particular' || input.customerType === 'empresa'
+      ? { customer_type: input.customerType }
+      : {}),
   }
 }

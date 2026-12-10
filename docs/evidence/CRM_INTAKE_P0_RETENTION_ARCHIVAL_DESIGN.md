@@ -80,7 +80,7 @@ Run against a disposable PostgreSQL instance populated with the exact current ta
 8. Postcheck confirms no synthetic chain is active in lead/draft queues and no quote/client/job was created.
 9. Direct authenticated calls to both quote-save RPCs cannot create a quote for an archived lead; editing a pre-existing quote remains compatible; an archived intake cannot be converted concurrently while the archive transaction runs.
 
-No disposable Postgres service is currently available in this environment (`podman` has no active connection, and local `psql`/`postgres` are absent). Therefore these database integration tests are specified but not run. Existing PR #40/PR #41 lint/build and QA functional evidence are not substitutes for this new authorization/archival matrix.
+The exact database integration matrix was not run. I started a temporary local PostgreSQL container with `--network none` and loaded `20260721_qa_baseline_schema.sql`; catalog inspection showed that this baseline does not include the current CRM P0 request/seed/audit tables or their constraints. The container was stopped and removed without remote connectivity. Re-running against this incomplete schema would give false confidence. Prepare an exact disposable schema from the reviewed CRM/PR migrations before implementing the candidate matrix. Existing PR #40/PR #41 lint/build and QA functional evidence are not substitutes for this new authorization/archival matrix.
 
 ## Local checks on the work branch
 

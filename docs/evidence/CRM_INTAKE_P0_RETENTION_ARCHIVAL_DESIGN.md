@@ -89,7 +89,9 @@ The first baseline-only test was insufficient and that container was stopped. I 
 - Two-session quote/archive race check: PASS; quote insert returned the candidate's archived-CP42B rejection, and the postcondition was `archived_at IS NOT NULL`, zero quote rows.
 - `npm.cmd run lint`: PASS.
 - `npm.cmd run build`: PASS.
-- `npm test`: 976 passed, 4 skipped, 3 failed across 181 files. The failures are isolated to the existing CP-2B Windows launcher/sandbox tests: two `supabase_cli_target_missing`/child-command failures in `cp2bWindowsLauncherV3.test.mjs` and one `supabase_cli_target_missing` in `cp2bSandboxCompatibilityV6.test.mjs`. The expected local `node_modules/supabase/dist/cli` target is missing in this worktree environment. No application source files were changed by this design work.
+- Initial `npm test` in the bare worktree: 976 passed, 4 skipped, 3 failed across 181 files. The environment had no local Supabase CLI package under this worktree's `node_modules`, and the Codex sandbox's temporary path contained command metacharacters that invalidated Windows launcher fixtures.
+- Controlled local rerun: copied the already-installed Supabase CLI 2.109.1 wrapper and Windows binary from the main checkout into ignored worktree `node_modules`, used an isolated temporary profile under the worktree, and removed Supabase tokens/database URLs from the test process. The CLI invocations were limited to `--version`; no project listing, database command, network access, or remote write was used. Full suite PASS: 181 files, 979 passed, 4 skipped. The two affected files also passed independently: 25 passed, 1 skipped.
+- No application source files were changed by the environment correction; temporary CLI copies and test profile were removed after the run.
 - `git diff --check`: PASS before commit.
 
 ## Repository and release gates

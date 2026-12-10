@@ -39,8 +39,15 @@ append-only.
 - RPCs existentes de guardado de presupuesto y carrera presupuesto/archivo:
   PASS; la inserción concurrente espera el lock y se rechaza tras el archivo.
 - `npm run lint`, `npm run build` y `git diff --check`: PASS.
-- `npm test`: 976 aprobadas, 4 omitidas, 3 fallidas en pruebas existentes del
-  launcher/sandbox Windows por ausencia del destino local de Supabase CLI.
+- Primera `npm test` en el worktree sin preparar: 976 aprobadas, 4 omitidas y
+  3 fallidas por falta del CLI local y por la ruta temporal con metacaracteres
+  del sandbox de Codex en pruebas del launcher Windows.
+- Reejecución controlada: 181 archivos, 979 aprobadas, 4 omitidas, 0 fallidas.
+  Se usaron copias temporales en `node_modules` del CLI local 2.109.1, perfil
+  aislado y `TEMP` bajo el worktree; se retiraron las variables de acceso y
+  URLs de Supabase. Las llamadas del CLI fueron solo `--version`. Se retiraron
+  las copias temporales tras terminar. Los dos archivos afectados también
+  pasaron individualmente: 25 aprobadas, 1 omitida.
 - Sin escrituras remotas; el contenedor desechable fue detenido y eliminado.
 
 ## Estado y límites

@@ -123,3 +123,9 @@ fixtures sintéticos siguen pendientes de una limpieza que los preserve. La
 rama de retención parte del HEAD exacto de #41 y tiene 16 commits locales por
 publicar. Vercel no reveló Ignore Build Step (403 en API y error DNS del CLI),
 así que el push continúa sin una ruta demostrada que evite una Preview.
+
+La lectura del dashboard Vercel con el team slug correcto confirmó `Ignored
+Build Step: Automatic`, sin script de exclusión de rama. En modo automático, un
+SHA nuevo puede iniciar una Preview; no se modificó el ajuste ni se publicó la
+rama. La página de configuración proporcionó la evidencia que faltaba cuando
+la API de proyecto y la CLI no devolvían el valor.

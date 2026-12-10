@@ -1,8 +1,8 @@
 # Supabase QA migration history — read-only comparison
 
-**Observed:** 2026-12-10  
-**Target:** CostaClean QA, `kpvvydthlxupjjqqdpxy`  
-**Access:** read-only Supabase inspection; no SQL writes, `db push`, or migration repair  
+**Observed:** 2026-12-10
+**Target:** CostaClean QA, `kpvvydthlxupjjqqdpxy`
+**Access:** read-only Supabase inspection; no SQL writes, `db push`, or migration repair
 **Production:** not queried or changed
 
 ## Observed database state

@@ -10,7 +10,7 @@
 
 Do not physically delete this intake chain. Archive its operational rows in place and preserve every referenced row and all eight existing append-only audit events. This leaves an intact evidence graph and removes the leads/drafts from active operational work without weakening foreign keys or audit controls.
 
-No database write, migration, policy change, trigger change, merge, or deployment was made for this design.
+No database write, migration, policy change, trigger change, merge, or explicit deployment command was made for this design. Pushing the documentation branch triggered an automatic Vercel Preview deployment (`dpl_DKXacJENkE5obQ5yPq6u1yqvqR3o`, `READY`, `target: null`); it was not promoted or assigned a Production domain. Do not push another commit until the side effect is explicitly accepted or Vercel automation is otherwise safely prevented.
 
 ## Verified state
 
@@ -43,18 +43,19 @@ No intake/fixture cleanup or retention function was found in the inspected `publ
 - `intake_submissions` and `lead_drafts` have RLS enabled, with authenticated internal-staff `ALL` policies and row-level CRUD grants.
 - `leads` has RLS enabled and forced. Its current policy is read-only. Lead changes use `public.update_lead(jsonb)`, a narrow `SECURITY DEFINER` RPC that calls `public.require_authenticated_write()` and accepts `archived_at` among its limited fields.
 - The existing lead-draft conversion path accepts `ready_for_review`/`matched_existing_lead`; dismissal is a terminal draft state. Archiving only the lead is insufficient because a ready draft could still expose a quote action.
+- The database quote write paths also need to be considered: the inspected `save_quote_with_lines(jsonb,jsonb)` and `save_lead_quote_with_lines(text,text,jsonb,jsonb)` do not reject an archived lead. A UI-only archive check or dismissed draft therefore does not close a direct authenticated RPC call or a concurrent conversion. This is a concrete release blocker for claiming the archive operation closes the synthetic intake.
 - Supabase guidance confirms RLS is evaluated independently of table grants and that `SECURITY DEFINER` functions must be treated as privileged code. Any proposed RPC must preserve the existing active-internal-staff check and avoid public/anonymous execute grants. See [Supabase Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security).
 
 ## Proposed one-time QA archival operation
 
-Use a single authenticated Postgres function call, not three browser/API writes, so the state transition is atomic. The function must be a narrowly scoped `SECURITY INVOKER` wrapper where possible:
+Use a single authenticated Postgres function call, not three browser/API writes, so the state transition is atomic. Before claiming that archival is terminal, add a separately reviewed guard to both quote write RPCs: reject a new quote tied to an archived lead, while preserving edits to existing historical quotes unless business rules require otherwise; reject lead-intake conversion when the lead is archived. This is an application/schema behavior change and must be prepared and tested on the dependent CRM candidate before QA application. The archival RPC must be a narrowly scoped `SECURITY INVOKER` wrapper where possible:
 
 1. Accept only the intake row ID; derive the linked lead, draft, idempotency request, seed, and audit set from stored foreign-key relationships.
-2. Call `public.require_authenticated_write()` and rely on the current internal-staff RLS for intake/draft updates.
+2. Verify active internal staff using the existing authenticated membership helper and rely on current internal-staff RLS for intake/draft updates. Do not assume the lead table is writable through invoker RLS.
 3. For this one-time operation, allow only the two exact verified QA intake IDs in the evidence record. Also recheck the QA environment and `cp42b-v2` metadata, matching submission links, expected current/final statuses, exactly one linked draft/lead/seed/request, and four audit rows per lead. Reject any mismatch.
-4. Lock the target intake, draft, lead, request, and seed rows in a consistent order. Reject converted leads, quotes, clients, or any unexpected commercial child.
+4. Lock the target intake and draft rows in a consistent order; both are writable under internal-staff RLS. Read and validate the lead and linked evidence rows under existing staff read access. Update the lead only through `public.update_lead(jsonb)`, which performs the authorized row update. Requests/seeds/audit evidence must not be locked or mutated unnecessarily. Reject converted leads, quotes, clients, or any unexpected commercial child. Revalidate conversion state after the lead update and fail the whole transaction if a concurrent commercial conversion won.
 5. Set the lead `archived_at` using the existing authenticated `update_lead` RPC; set the draft to `dismissed`; set intake status to `rejected`. All three changes must commit or roll back together.
-6. Preserve `public_lead_intake_requests`, `public_quote_draft_seeds`, and all eight `public_quote_intake_audit` rows unchanged. Do not cascade, delete, redact, rewrite, or append an unsupported event type.
+6. Preserve `public_lead_intake_requests`, `public_quote_draft_seeds`, and all eight `public_quote_intake_audit` rows unchanged. Do not cascade, delete, redact, rewrite, or append an unsupported event type. Append the lead lifecycle event through the existing `public.record_audit_event(...)` internal-staff-gated CRM audit path; do not write directly to `audit_events`.
 7. Re-running the operation on the already archived/rejected/dismissed state should return an idempotent no-op. Unexpected partial states should fail closed for manual review.
 
 The function would add only `EXECUTE` on that single RPC for `authenticated`, revoked from `PUBLIC` and `anon`; it must not alter table grants, policies, FK rules, audit triggers, or the existing lead RPC. Since the lead RPC is itself `SECURITY DEFINER`, the wrapper must call it rather than widening direct lead UPDATE access. The operation must be independently reviewed for authorization, SQL search path, locking, and exact scope before any QA application.
@@ -63,7 +64,7 @@ This approach is deliberately a one-off exact-ID action. For future automated QA
 
 ### Audit of the archival action itself
 
-`public_quote_intake_audit` is an intake-event stream whose current constraint does not include an archive event. The archival function must not mutate it. Before implementation, inspect and use the repository's existing generic CRM audit path if it provides an authenticated append-only event for lead lifecycle changes. If no such path exists, add a separate reviewed audit design rather than weakening the intake-audit contract or claiming an audit event that was not written.
+`public_quote_intake_audit` is an intake-event stream whose current constraint does not include an archive event. The archival function must not mutate it. The existing `public.record_audit_event(...)` function is SECURITY DEFINER and checks active internal staff before inserting CRM lifecycle events into `audit_events`; use that narrow path with an explicit old/new `archived_at` value. The generic table is not append-only, so the claim is specifically that the eight intake audit rows remain immutable and the archive action is recorded through the existing staff-gated CRM audit API. Do not claim a stronger append-only guarantee for `audit_events` than the schema provides.
 
 ## Test plan required before QA
 
@@ -77,6 +78,7 @@ Run against a disposable PostgreSQL instance populated with the exact current ta
 6. A second call is idempotent and does not create duplicate events.
 7. Two concurrent calls yield one state transition and one no-op; injected errors at each update roll back the entire transition.
 8. Postcheck confirms no synthetic chain is active in lead/draft queues and no quote/client/job was created.
+9. Direct authenticated calls to both quote-save RPCs cannot create a quote for an archived lead; editing a pre-existing quote remains compatible; an archived intake cannot be converted concurrently while the archive transaction runs.
 
 No disposable Postgres service is currently available in this environment (`podman` has no active connection, and local `psql`/`postgres` are absent). Therefore these database integration tests are specified but not run. Existing PR #40/PR #41 lint/build and QA functional evidence are not substitutes for this new authorization/archival matrix.
 
@@ -102,8 +104,7 @@ No disposable Postgres service is currently available in this environment (`podm
 ## Next actions
 
 1. Open a scoped CRM intake-retention roadmap gate and reconcile the migration-history path before creating a runnable migration.
-2. Confirm the standard CRM audit-event path and its append permissions for lifecycle archiving.
-3. Implement the minimal authenticated atomic archive RPC and disposable PostgreSQL test package in a dedicated security work branch.
-4. Run all listed negative, concurrency, rollback, and preservation tests; obtain independent review.
-5. Request exact QA-only approval for the tested migration and one bounded archival call; make no Production changes.
-6. Verify rows/statuses/FKs/audit digests and update evidence; then review PR #41 with #40, run required checks on the final combined head, and proceed only through a separate Production release approval.
+2. Implement the archived-lead guards on both quote-write entry points plus the minimal authenticated atomic archive RPC and disposable PostgreSQL test package in a dedicated security work branch.
+3. Run all listed negative, concurrency, rollback, and preservation tests; obtain independent review.
+4. Request exact QA-only approval for the tested migration and one bounded archival call; make no Production changes.
+5. Verify rows/statuses/FKs/audit digests and update evidence; then review PR #41 with #40, run required checks on the final combined head, and proceed only through a separate Production release approval.

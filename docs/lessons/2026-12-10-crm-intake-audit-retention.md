@@ -100,6 +100,14 @@ evento de deployment omitido y requiere una modificación temporal del proyecto.
 No debe usarse como permiso implícito para publicar. La rama local ahora está
 14 commits por delante tras guardar esta evidencia, y sigue sin push.
 
+La comprobación posterior del CLI devolvió `link_required` en el worktree,
+porque no tiene `.vercel/project.json`; la inspección explícita del proyecto
+falló con `fetch failed`. Tras la captura de autorización del dispositivo,
+`vercel whoami` tampoco pudo resolver `api.vercel.com` (`network_error`). No se
+vinculó el directorio ni se cambiaron ajustes. La rama tenía 15 commits locales
+sin publicar al registrar este resultado; el valor real de Ignore Build Step
+sigue desconocido.
+
 El manifiesto `QA_MIGRATION_SOURCE_MANIFEST_20261210.json` conserva por cada
 una de las 116 entradas QA el nombre, versión, fuente seleccionada, SHA-256 y
 huella de tokens. Confirma 115 coincidencias exactas y una deriva de mensajes

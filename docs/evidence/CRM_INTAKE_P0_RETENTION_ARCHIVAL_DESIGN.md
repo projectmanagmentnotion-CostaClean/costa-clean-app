@@ -90,7 +90,7 @@ The first baseline-only test was insufficient and that container was stopped. I 
 - `npm.cmd run lint`: PASS.
 - `npm.cmd run build`: PASS.
 - Initial `npm test` in the bare worktree: 976 passed, 4 skipped, 3 failed across 181 files. The environment had no local Supabase CLI package under this worktree's `node_modules`, and the Codex sandbox's temporary path contained command metacharacters that invalidated Windows launcher fixtures.
-- Controlled local rerun: copied the already-installed Supabase CLI 2.109.1 wrapper and Windows binary from the main checkout into ignored worktree `node_modules`, used an isolated temporary profile under the worktree, and removed Supabase tokens/database URLs from the test process. The CLI invocations were limited to `--version`; no project listing, database command, network access, or remote write was used. Full suite PASS: 181 files, 979 passed, 4 skipped. The two affected files also passed independently: 25 passed, 1 skipped.
+- Controlled local rerun: copied the already-installed Supabase CLI 2.109.1 wrapper and Windows binary from the main checkout into ignored worktree `node_modules`, used an isolated temporary profile under the worktree, and removed Supabase tokens/database URLs from the test process. CLI invocations were limited to `--version`; no Supabase project listing, database command, or remote write was issued. Full suite PASS: 181 files, 979 passed, 4 skipped. The two affected files also passed independently: 25 passed, 1 skipped.
 - No application source files were changed by the environment correction; temporary CLI copies and test profile were removed after the run.
 - `git diff --check`: PASS before commit.
 

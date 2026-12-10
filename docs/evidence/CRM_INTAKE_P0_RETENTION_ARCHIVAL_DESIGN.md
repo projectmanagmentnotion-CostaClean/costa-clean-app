@@ -122,7 +122,7 @@ The review also found that the existing `public.convert_lead_to_client(text,text
 
 These are **unverified local edits**: the prior successful disposable test covered the old candidate hash and equal-ID fixture only. Docker is unavailable, Podman's VM is not reachable, and no isolated PostgreSQL server is installed. No SQL test was redirected to QA. The current modified candidate has not received an independent security review. Do not treat the earlier local PASS as evidence for this revision.
 
-The current QA migration-history inventory is documented in [QA_MIGRATION_HISTORY_READONLY_20261210.md](QA_MIGRATION_HISTORY_READONLY_20261210.md). It confirms 116 QA versions versus 30 local migration files and unresolved version/name provenance. The DB push lock remains active. The candidate stays outside `supabase/migrations`; its current unverified SHA-256 is `6DDA40732F57233A189CE4A59900EFBDB7EE40E40F66F4C99EADA34933007C9C`. No `db push`, migration repair, QA write, merge, or deployment was performed.
+The current QA migration-history inventory is documented in [QA_MIGRATION_HISTORY_READONLY_20261210.md](QA_MIGRATION_HISTORY_READONLY_20261210.md). It confirms 116 QA versions versus 30 local migration files, only three raw SQL digest matches, PR #40 normalized-content correlation, and PR #41 SQL-content divergence under an already registered version/name. The DB push lock remains active. The candidate stays outside `supabase/migrations`; its current unverified SHA-256 is `6DDA40732F57233A189CE4A59900EFBDB7EE40E40F66F4C99EADA34933007C9C`. No `db push`, migration repair, QA write, merge, or deployment was performed.
 
 ### QA-only execution and rollback boundary
 

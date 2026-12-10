@@ -135,3 +135,9 @@ sus SHA-256 coinciden; 85 rutas están en worktrees del proyecto y 31 en
 worktrees de Codex. El checkout conserva 30 migraciones. La procedencia se
 puede reconstruir en esta máquina, pero sigue faltando una cadena portátil y
 ordenada en el checkout; por eso el lock de `db push` permanece activo.
+
+Una consulta read-only en QA verificó las dos submissions sintéticas y sus
+ocho eventos por ID: cuatro por submission, con referencias presentes a sus
+leads, seeds y requests; el trigger append-only sigue `O` y sus tres FK siguen
+en `ON DELETE RESTRICT`. Registré el baseline de IDs para evitar depender de la
+descripción de una PR y no ejecuté limpieza ni alteré auditoría.

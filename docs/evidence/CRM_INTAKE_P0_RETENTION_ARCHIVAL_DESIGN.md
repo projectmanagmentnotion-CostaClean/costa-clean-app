@@ -157,6 +157,11 @@ This procedure is prepared, not authorized or executed. The independent code rev
 - An initial Vercel project-details read with an incorrect team selector returned 403, and the CLI fallback could not resolve the Vercel API hostname. A subsequent read with the known team slug succeeded but did not include Ignore Build Step. Historical deployments for both PR heads confirm that Preview builds are produced, so pushing the 16-commit local branch was not demonstrably deployment-safe until the dashboard check below. No push or project setting change was made.
 - Integration remains prepared, not complete: the PRs are still draft and have no submitted reviews; required GitHub Actions evidence is absent for their present heads. QA is `NO-GO` for the retention candidate until an approved exact QA application and postchecks are recorded; Production is `NO-GO` under the active restriction. No Production access or write occurred.
 
+### QA audit reference preservation recheck
+
+- Read-only SQL was run against QA `kpvvydthlxupjjqqdpxy` using the QA project identifier. The two synthetic submission IDs `344e18f8-c0c7-4bc4-b6be-7afc11d587a8` and `bde16c79-4ad0-4fb4-a1cc-4931e9bed6af` each have four unique audit events (eight total), with no missing lead, seed, or intake-request references. The append-only trigger remains enabled and all three audit foreign keys remain `ON DELETE RESTRICT`.
+- The exact eight event IDs, associated lead/seed IDs, event types, and timestamps are recorded in [CRM_INTAKE_P0_QA_2026-12-10.md](CRM_INTAKE_P0_QA_2026-12-10.md). No audit row or reference was changed. The earlier failed DELETE query was scoped to 2026-12-10 UTC; these records occurred on 2026-12-09 UTC and the corrected 30-day read-only query is the authoritative current check.
+
 ### Vercel setting confirmed in dashboard
 
 - The read-only Vercel project-details call succeeded when scoped by the known team slug `projectmanagmentnotion-costacleans-projects`, and confirmed the selected project is `costa-clean-app`. Its API response still does not expose the Ignore Build Step configuration.

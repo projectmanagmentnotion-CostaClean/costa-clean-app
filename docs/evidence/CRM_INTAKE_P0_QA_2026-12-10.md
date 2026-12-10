@@ -72,6 +72,17 @@ Resume cleanup only with a path that preserves the eight audit rows, or with a s
 - No cleanup write was performed. All eight audit events and their linked parents remain intact. The cleanup is **not complete**; it requires a separately designed, authorized archival/redaction path that preserves the audit contract or a schema owner decision about long-term retention. Do not retry the rejected full-delete transaction.
 - No Production writes, migration applications, or deployments occurred during this recovery follow-up.
 
+## Read-only audit preservation check — 2026-12-10
+
+Queried only CostaClean QA (`kpvvydthlxupjjqqdpxy`). The two synthetic submissions still have four unique append-only audit events each (eight total); every event still resolves to its lead, seed, and request row. The append-only trigger is enabled (`O`) and all three audit foreign keys use `ON DELETE RESTRICT` (`r`). No update, delete, trigger change, or constraint change was issued.
+
+| Submission | Lead | Seed | Event IDs and types |
+|---|---|---|---|
+| `344e18f8-c0c7-4bc4-b6be-7afc11d587a8` | `LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9` | `04cb1064-1f36-4fb3-b398-c2de94377823` | `2d0f4df4-4e49-403c-9961-ed277571d771` submission_accepted; `4a2cfce1-fed8-4619-9a00-1c9a246d1e5f` review_initialized; `703478cb-d18b-43e3-83f4-10967865a781` lead_created; `ded75406-ead1-48c3-a665-856cf06db0a8` seed_created |
+| `bde16c79-4ad0-4fb4-a1cc-4931e9bed6af` | `LEAD-CP42B-2ffbe802-e547-4217-a9a2-d58686f8cb1a` | `c94d6944-6bd8-4ebf-8f06-2149599c7458` | `555a4b29-fac9-4200-a119-771139c9e100` lead_created; `5a971198-ffae-454c-aba0-32414eb04682` review_initialized; `9932b5f7-6b10-4da5-8acd-389f426fec45` seed_created; `eaf4b348-7137-475d-b92f-a8e4692f52b6` submission_accepted |
+
+The first submission's events occurred at `2026-12-09 18:08:54.420412+00`; the second's at `2026-12-09 18:08:06.209021+00`. The complete eight-ID list above is the preservation baseline for any future authorized cleanup design. Do not delete the audit rows, detach their references, or alter the append-only contract.
+
 ## Retrospective
 
 The initial catalog check showed why grants and RLS must be evaluated separately: `lead_drafts` had anon table write grants in QA, and authenticated had table privileges outside row-level CRUD. The small fix closed those grants while preserving the existing active-staff predicate and server-side signed intake. Authorization tests should exercise both the real database role and the effective privilege catalog. Cleanup needs a fixture-specific path that preserves append-only audit evidence; a cleanup query must stop when its exact scope includes irreversible audit deletion, even when the remaining data is synthetic.

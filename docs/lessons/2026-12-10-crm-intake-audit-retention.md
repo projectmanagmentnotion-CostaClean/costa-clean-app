@@ -99,3 +99,10 @@ salida, por lo que existe una opción condicionada a la rama; aun así dejaría 
 evento de deployment omitido y requiere una modificación temporal del proyecto.
 No debe usarse como permiso implícito para publicar. La rama local ahora está
 14 commits por delante tras guardar esta evidencia, y sigue sin push.
+
+El manifiesto `QA_MIGRATION_SOURCE_MANIFEST_20261210.json` conserva por cada
+una de las 116 entradas QA el nombre, versión, fuente seleccionada, SHA-256 y
+huella de tokens. Confirma 115 coincidencias exactas y una deriva de mensajes
+y variable ya revisada en PR #41; no hay fuentes ausentes ni otra deriva SQL.
+El checkout activo continúa sin la cadena histórica completa, así que el
+manifiesto no habilita `db push`.

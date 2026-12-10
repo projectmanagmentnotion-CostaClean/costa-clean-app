@@ -122,7 +122,8 @@ La descripción de #41 confirma que los ocho eventos append-only de los dos
 fixtures sintéticos siguen pendientes de una limpieza que los preserve. La
 rama de retención parte del HEAD exacto de #41 y tiene 16 commits locales por
 publicar. Vercel no reveló Ignore Build Step (403 en API y error DNS del CLI),
-así que el push continúa sin una ruta demostrada que evite una Preview.
+pero una lectura posterior del dashboard confirmó que está en `Automatic`, sin
+regla de rama; un push de SHA nuevo generaría una Preview.
 
 La lectura del dashboard Vercel con el team slug correcto confirmó `Ignored
 Build Step: Automatic`, sin script de exclusión de rama. En modo automático, un
@@ -141,3 +142,12 @@ ocho eventos por ID: cuatro por submission, con referencias presentes a sus
 leads, seeds y requests; el trigger append-only sigue `O` y sus tres FK siguen
 en `ON DELETE RESTRICT`. Registré el baseline de IDs para evitar depender de la
 descripción de una PR y no ejecuté limpieza ni alteré auditoría.
+
+Recalculé el checkpoint inicial contra el upstream real: `b348013` estaba
+exactamente siete commits por delante de `df4de22`. Su diff agregado solo
+tocaba cuatro archivos de SQL de prueba/evidencia y retrospectiva, no runtime
+de la app. Desde entonces se añadieron trece commits locales: un ajuste de
+código/prueba y doce de evidencia documental. El HEAD `f407ae9` tenía veinte
+commits por publicar. La comprobación del dashboard resolvió la incertidumbre
+del ajuste Vercel: `Ignored Build Step` está en `Automatic`, sin regla que omita
+esta rama; los commits posteriores pueden generar una Preview.

@@ -129,3 +129,9 @@ Build Step: Automatic`, sin script de exclusión de rama. En modo automático, u
 SHA nuevo puede iniciar una Preview; no se modificó el ajuste ni se publicó la
 rama. La página de configuración proporcionó la evidencia que faltaba cuando
 la API de proyecto y la CLI no devolvían el valor.
+
+Revalidé el manifiesto migratorio: las 116 fuentes elegidas siguen presentes y
+sus SHA-256 coinciden; 85 rutas están en worktrees del proyecto y 31 en
+worktrees de Codex. El checkout conserva 30 migraciones. La procedencia se
+puede reconstruir en esta máquina, pero sigue faltando una cadena portátil y
+ordenada en el checkout; por eso el lock de `db push` permanece activo.

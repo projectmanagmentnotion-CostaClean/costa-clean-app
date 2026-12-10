@@ -73,3 +73,21 @@ No se propone una regla nueva al framework maestro. La evidencia corresponde
 a una sola incidencia de QA. La opción de retener y archivar registros, en vez
 de borrar auditoría protegida, se documenta como decisión específica de este
 proyecto y requiere revisión antes de generalizarse.
+
+## Seguimiento — procedencia y revisión de seguridad
+
+Una inspección read-only de QA y de los worktrees disponibles correlacionó los
+116 registros del historial con sus fuentes SQL. Las dos fuentes N4 con doble
+timestamp y la migración de Storage coincidieron en tokens SQL tras normalizar
+comentarios, espacios y límites de sentencias; la migración de permisos PR #41
+solo difiere en el nombre de una variable local y nueve mensajes de excepción.
+Esto resolvió la procedencia observada, pero no creó una cadena completa en el
+checkout activo (30 archivos) ni un plan descartable con cero SQL pendiente;
+por eso `db push` permanece bloqueado.
+
+La revisión de seguridad independiente del candidato de retención terminó PASS,
+sin hallazgos críticos o altos. El catálogo read-only QA confirmó sus columnas
+y funciones requeridas, además de que el trigger append-only original sigue
+habilitado. La discrepancia aparente de `lead_drafts.lead_id` fue una consulta
+de campo no requerido: el candidato usa `matched_lead_id`, presente en QA.
+Runtime QA, escritura, merge, despliegue y Production siguen sin tocarse.

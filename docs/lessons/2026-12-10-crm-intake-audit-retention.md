@@ -91,3 +91,11 @@ y funciones requeridas, además de que el trigger append-only original sigue
 habilitado. La discrepancia aparente de `lead_drafts.lead_id` fue una consulta
 de campo no requerido: el candidato usa `matched_lead_id`, presente en QA.
 Runtime QA, escritura, merge, despliegue y Production siguen sin tocarse.
+
+El proyecto Vercel no confirmó el valor vigente de Ignore Build Step en su
+respuesta de solo lectura y `vercel.json` no define `ignoreCommand`. La
+documentación oficial indica que el comando puede omitir builds por código de
+salida, por lo que existe una opción condicionada a la rama; aun así dejaría un
+evento de deployment omitido y requiere una modificación temporal del proyecto.
+No debe usarse como permiso implícito para publicar. La rama local ahora está
+14 commits por delante tras guardar esta evidencia, y sigue sin push.

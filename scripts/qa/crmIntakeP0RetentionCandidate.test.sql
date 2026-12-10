@@ -25,8 +25,20 @@ values (
   now(), now()
 );
 
+insert into auth.users (id, aud, role, email, created_at, updated_at)
+values (
+  '1b640a0f-1f24-483d-93b1-59f9f876e021',
+  'authenticated',
+  'authenticated',
+  'crm-retention-local-readonly@invalid.local',
+  now(), now()
+);
+
 insert into public.internal_staff_memberships (user_id, role, status)
 values ('c7eaf6a3-516a-4a27-9f7b-65c2cc17d314', 'admin', 'active');
+
+insert into public.internal_staff_memberships (user_id, role, status)
+values ('1b640a0f-1f24-483d-93b1-59f9f876e021', 'readonly', 'active');
 
 with fixtures(submission_id, lead_id, draft_id, seed_id, person_label, phone) as (
   values
@@ -184,6 +196,18 @@ begin
   begin
     perform public.archive_cp42b_qa_intake('b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid);
     raise exception 'expected nonmember call to fail';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$test$;
+
+set local request.jwt.claim.sub = '1b640a0f-1f24-483d-93b1-59f9f876e021';
+do $test$
+begin
+  begin
+    perform public.archive_cp42b_qa_intake('b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid);
+    raise exception 'expected readonly staff call to fail';
   exception when insufficient_privilege then
     null;
   end;

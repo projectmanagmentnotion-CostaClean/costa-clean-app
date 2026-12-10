@@ -74,7 +74,8 @@ declare
   v_updated_lead jsonb;
   v_rows integer;
 begin
-  perform portal_private.require_active_internal_staff();
+  -- Match the existing role-aware CRM write boundary used by update_lead.
+  perform public.require_authenticated_write();
 
   if p_intake_submission_id is null or not (p_intake_submission_id = any(v_allowed_ids)) then
     raise exception 'Only the two verified CP42B QA fixtures may be archived.'

@@ -114,3 +114,12 @@ huella de tokens. Confirma 115 coincidencias exactas y una deriva de mensajes
 y variable ya revisada en PR #41; no hay fuentes ausentes ni otra deriva SQL.
 El checkout activo continúa sin la cadena histórica completa, así que el
 manifiesto no habilita `db push`.
+
+Revalidé el estado remoto antes de cerrar este bloque. PR #40 y #41 continúan
+abiertas en draft, sin reviews ni hilos de revisión; GitHub Actions no devuelve
+ejecuciones para los dos HEAD y Vercel sí reporta deployments Preview READY.
+La descripción de #41 confirma que los ocho eventos append-only de los dos
+fixtures sintéticos siguen pendientes de una limpieza que los preserve. La
+rama de retención parte del HEAD exacto de #41 y tiene 16 commits locales por
+publicar. Vercel no reveló Ignore Build Step (403 en API y error DNS del CLI),
+así que el push continúa sin una ruta demostrada que evite una Preview.

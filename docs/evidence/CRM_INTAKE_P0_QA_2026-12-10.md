@@ -9,8 +9,8 @@
 
 - File: `supabase/migrations/20261209180029_crm_intake_permissions_p0.sql`
 - Supabase QA migration version: `20261209180029`, name `crm_intake_permissions_p0`
-- SHA-256: `F40D2E7E236DF02AFF9251E6C91DFA9E94DA07F7AF3E9AE8E20A3C544CB9329D`
-- Applied through the Supabase migration action to QA; the preflight and in-migration postchecks completed successfully.
+- Source-file SHA-256: `F40D2E7E236DF02AFF9251E6C91DFA9E94DA07F7AF3E9AE8E20A3C544CB9329D`
+- Applied through the Supabase migration action to QA; the preflight and in-migration postchecks completed successfully. The action received an inline SQL equivalent, not byte-for-byte file contents; differences were formatting and exception wording only. The hash identifies the reviewed PR file, not the action payload bytes.
 - Removes the public INSERT policy and broad legacy policies on `intake_submissions` and `lead_drafts`.
 - Replaces them with one `FOR ALL TO authenticated` policy per table, using and checking `portal_private.is_active_internal_staff(auth.uid())`.
 - Revokes all direct table privileges from `PUBLIC`, `anon`, and `authenticated`, then grants authenticated row-level CRUD only. `service_role` grants are preserved.
@@ -61,5 +61,9 @@ Resume cleanup only with a path that preserves the eight audit rows, or with a s
 ## Remaining
 
 - Preserve-audit QA cleanup and post-cleanup zero-residue verification.
-- Review this evidence independently, then commit/push the security branch and create a linked draft PR targeting PR #40’s candidate branch. No merge is authorized.
+- Draft security PR #41 is open against PR #40’s candidate branch: `https://github.com/projectmanagmentnotion-CostaClean/costa-clean-app/pull/41`. Commit `89125b498e9790d6a288c3b21ca6f2a7d45aa813` is pushed. PR #40 has a link to #41; neither is merged.
 - Production migration and publication remain unauthorized and unperformed.
+
+## Retrospective
+
+The initial catalog check showed why grants and RLS must be evaluated separately: `lead_drafts` had anon table write grants in QA, and authenticated had table privileges outside row-level CRUD. The small fix closed those grants while preserving the existing active-staff predicate and server-side signed intake. Authorization tests should exercise both the real database role and the effective privilege catalog. Cleanup needs a fixture-specific path that preserves append-only audit evidence; a cleanup query must stop when its exact scope includes irreversible audit deletion, even when the remaining data is synthetic.

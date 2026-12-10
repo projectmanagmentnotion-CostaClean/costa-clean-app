@@ -48,17 +48,17 @@ No intake/fixture cleanup or retention function was found in the inspected `publ
 
 ## Proposed one-time QA archival operation
 
-Use a single authenticated Postgres function call, not three browser/API writes, so the state transition is atomic. Before claiming that archival is terminal, add a separately reviewed guard to both quote write RPCs: reject a new quote tied to an archived lead, while preserving edits to existing historical quotes unless business rules require otherwise; reject lead-intake conversion when the lead is archived. This is an application/schema behavior change and must be prepared and tested on the dependent CRM candidate before QA application. The archival RPC must be a narrowly scoped `SECURITY INVOKER` wrapper where possible:
+Use a single authenticated Postgres function call, not three browser/API writes, so the state transition is atomic. The prepared candidate is in `docs/evidence/CRM_INTAKE_P0_RETENTION_CANDIDATE.sql`; it is deliberately outside `supabase/migrations` while the repository migration-history lock remains active. Before claiming archival is terminal, the candidate also installs a quote guard limited to archived `qa` / `cp42b-v2` leads. It obtains a conflicting row lock so a concurrent insert is ordered against archival. It does not change quote behavior for non-CP42B or active leads. The archival RPC is narrowly scoped `SECURITY DEFINER`, not invoker: `public_lead_intake_requests` has FORCE RLS and no authenticated read policy, so invoker code cannot verify the idempotency link. The function therefore calls the existing active-internal-staff helper before any privileged read, has an empty search path, accepts only the two exact verified QA IDs, and is executable only by `authenticated`.
 
 1. Accept only the intake row ID; derive the linked lead, draft, idempotency request, seed, and audit set from stored foreign-key relationships.
-2. Verify active internal staff using the existing authenticated membership helper and rely on current internal-staff RLS for intake/draft updates. Do not assume the lead table is writable through invoker RLS.
+2. Verify active internal staff using `portal_private.require_active_internal_staff()`. Do not widen table policies or direct lead grants.
 3. For this one-time operation, allow only the two exact verified QA intake IDs in the evidence record. Also recheck the QA environment and `cp42b-v2` metadata, matching submission links, expected current/final statuses, exactly one linked draft/lead/seed/request, and four audit rows per lead. Reject any mismatch.
-4. Lock the target intake and draft rows in a consistent order; both are writable under internal-staff RLS. Read and validate the lead and linked evidence rows under existing staff read access. Update the lead only through `public.update_lead(jsonb)`, which performs the authorized row update. Requests/seeds/audit evidence must not be locked or mutated unnecessarily. Reject converted leads, quotes, clients, or any unexpected commercial child. Revalidate conversion state after the lead update and fail the whole transaction if a concurrent commercial conversion won.
+4. Lock in lead → intake → draft → idempotency-request order. Locking the lead first serializes with the candidate quote guard; after all locks, revalidate the relationships and state. Update the lead only through `public.update_lead(jsonb)`. Read the seed and four audit records without modifying them. Reject converted leads, quotes, clients, or any unexpected commercial child.
 5. Set the lead `archived_at` using the existing authenticated `update_lead` RPC; set the draft to `dismissed`; set intake status to `rejected`. All three changes must commit or roll back together.
 6. Preserve `public_lead_intake_requests`, `public_quote_draft_seeds`, and all eight `public_quote_intake_audit` rows unchanged. Do not cascade, delete, redact, rewrite, or append an unsupported event type. Append the lead lifecycle event through the existing `public.record_audit_event(...)` internal-staff-gated CRM audit path; do not write directly to `audit_events`.
 7. Re-running the operation on the already archived/rejected/dismissed state should return an idempotent no-op. Unexpected partial states should fail closed for manual review.
 
-The function would add only `EXECUTE` on that single RPC for `authenticated`, revoked from `PUBLIC` and `anon`; it must not alter table grants, policies, FK rules, audit triggers, or the existing lead RPC. Since the lead RPC is itself `SECURITY DEFINER`, the wrapper must call it rather than widening direct lead UPDATE access. The operation must be independently reviewed for authorization, SQL search path, locking, and exact scope before any QA application.
+The candidate adds `EXECUTE` only for `authenticated` on the one archive RPC; it revokes execute from `PUBLIC`, `anon`, and `service_role`. It adds one quote guard trigger scoped to CP42B QA provenance, and does not alter table grants, RLS policies, FK rules, the append-only audit trigger, or existing RPC definitions. The operation still requires independent security review before QA application.
 
 This approach is deliberately a one-off exact-ID action. For future automated QA submissions, the scalable design is a server-authenticated `fixture_run_id`/fixture registry created by the trusted QA harness, propagated through intake/lead/draft/seed, with archive eligibility derived from that immutable registration. Do not infer synthetic status from a name, phone, or user-supplied flag.
 
@@ -76,14 +76,17 @@ Run against a disposable PostgreSQL instance populated with the exact current ta
 4. Success changes only lead `archived_at`, draft `status`, and intake `status`; request, seed, all eight audit rows, and their digests remain identical.
 5. The audit append-only trigger remains enabled; direct audit `UPDATE`/`DELETE` remains denied.
 6. A second call is idempotent and does not create duplicate events.
-7. Two concurrent calls yield one state transition and one no-op; injected errors at each update roll back the entire transition.
+7. Two concurrent calls yield one state transition and one no-op; a late injected error rolls the entire transition back.
 8. Postcheck confirms no synthetic chain is active in lead/draft queues and no quote/client/job was created.
 9. Direct authenticated calls to both quote-save RPCs cannot create a quote for an archived lead; editing a pre-existing quote remains compatible; an archived intake cannot be converted concurrently while the archive transaction runs.
 
-The exact database integration matrix was not run. I started a temporary local PostgreSQL container with `--network none` and loaded `20260721_qa_baseline_schema.sql`; catalog inspection showed that this baseline does not include the current CRM P0 request/seed/audit tables or their constraints. The container was stopped and removed without remote connectivity. Re-running against this incomplete schema would give false confidence. Prepare an exact disposable schema from the reviewed CRM/PR migrations before implementing the candidate matrix. Existing PR #40/PR #41 lint/build and QA functional evidence are not substitutes for this new authorization/archival matrix.
+The first baseline-only test was insufficient and that container was stopped. I then recovered the versioned CP42B table/trigger SQL from the local QA replay bundle, combined it in a new network-isolated disposable PostgreSQL container with the repository baseline plus PR #40 and PR #41 SQL, and exercised the candidate with synthetic fixtures only. The local matrix passed: unauthenticated and nonmember denials, exact-ID scope, quote/client preconditions, late-failure transaction rollback, both archive transitions, idempotent retry, unchanged eight-row audit digest, CRM audit insertion, enabled append-only trigger, denied `service_role` audit update, FK-restricted lead deletion, and rejection of a quote after archival. Both existing quote-write RPCs (`save_quote_with_lines` and `save_lead_quote_with_lines`) were also called as authenticated staff and rejected the archived fixture without leaving quote rows. A separate two-session race test confirmed a concurrent quote insert blocks behind the lead row lock and is rejected after archival commits; postcondition was archived lead / zero quote rows. The test script refuses to run unless `CRM_RETENTION_LOCAL_OK=1` is explicitly supplied. The disposable container has been stopped and removed. This is local schema/behavior evidence only, not a QA write or independent review.
 
 ## Local checks on the work branch
 
+- `docs/evidence/CRM_INTAKE_P0_RETENTION_CANDIDATE.sql`: installed successfully in the network-isolated local PostgreSQL instance.
+- `scripts/qa/crmIntakeP0RetentionCandidate.test.sql`: PASS with `CRM_RETENTION_LOCAL_OK=1`; an unapproved run was refused with exit code 3 before fixture writes.
+- Two-session quote/archive race check: PASS; quote insert returned the candidate's archived-CP42B rejection, and the postcondition was `archived_at IS NOT NULL`, zero quote rows.
 - `npm.cmd run lint`: PASS.
 - `npm.cmd run build`: PASS.
 - `npm test`: 976 passed, 4 skipped, 3 failed across 181 files. The failures are isolated to the existing CP-2B Windows launcher/sandbox tests: two `supabase_cli_target_missing`/child-command failures in `cp2bWindowsLauncherV3.test.mjs` and one `supabase_cli_target_missing` in `cp2bSandboxCompatibilityV6.test.mjs`. The expected local `node_modules/supabase/dist/cli` target is missing in this worktree environment. No application source files were changed by this design work.
@@ -99,12 +102,12 @@ The exact database integration matrix was not run. I started a temporary local P
 
 ## Go / no-go
 
-**NO-GO** for merge or Production release. The P0 security behavior has prior QA evidence, but the cleanup is not yet executed, the archival RPC and database tests are not implemented, the current PRs are drafts, and CI evidence for PR #41's latest head is incomplete. QA archival remains a separately authorized write after the new RPC passes the disposable database matrix and is reviewed.
+**NO-GO** for merge or Production release. The archival candidate and local tests are now prepared and pass, but QA cleanup has not been executed, the candidate has not received independent security review, the current PRs are drafts, GitHub Actions evidence for PR #41's latest head is absent, and the migration-history lock remains active. QA archival requires a separate exact approval after review and migration-history resolution.
 
 ## Next actions
 
 1. Open a scoped CRM intake-retention roadmap gate and reconcile the migration-history path before creating a runnable migration.
-2. Implement the archived-lead guards on both quote-write entry points plus the minimal authenticated atomic archive RPC and disposable PostgreSQL test package in a dedicated security work branch.
-3. Run all listed negative, concurrency, rollback, and preservation tests; obtain independent review.
-4. Request exact QA-only approval for the tested migration and one bounded archival call; make no Production changes.
+2. Resolve migration-history/bootstrap gating before placing the reviewed SQL candidate into a runnable migration path.
+3. Obtain independent security review of the candidate function, trigger, grants, audit usage, and test evidence.
+4. Request exact QA-only approval for the reviewed migration and the two bounded archive calls; make no Production changes.
 5. Verify rows/statuses/FKs/audit digests and update evidence; then review PR #41 with #40, run required checks on the final combined head, and proceed only through a separate Production release approval.

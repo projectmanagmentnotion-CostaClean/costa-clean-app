@@ -6,7 +6,7 @@
 
 begin;
 
-create or replace function public.reject_new_quote_for_archived_cp42b_qa_lead()
+create function public.reject_new_quote_for_archived_cp42b_qa_lead()
 returns trigger
 language plpgsql
 security definer
@@ -45,12 +45,57 @@ $function$;
 alter function public.reject_new_quote_for_archived_cp42b_qa_lead() owner to postgres;
 revoke all on function public.reject_new_quote_for_archived_cp42b_qa_lead() from public, anon, authenticated, service_role;
 
-drop trigger if exists reject_new_quote_for_archived_cp42b_qa_lead on public.quotes;
 create trigger reject_new_quote_for_archived_cp42b_qa_lead
 before insert or update of lead_id on public.quotes
 for each row execute function public.reject_new_quote_for_archived_cp42b_qa_lead();
 
-create or replace function public.archive_cp42b_qa_intake(p_intake_submission_id uuid)
+-- convert_lead_to_client() is also SECURITY DEFINER and does not reject an
+-- archived CP42B lead. Guard the client write boundary without changing that
+-- shared RPC or its grants.
+create function public.reject_client_for_archived_cp42b_qa_lead()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_archived_at timestamptz;
+  v_metadata jsonb;
+begin
+  if new.source_lead_id is null then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and new.source_lead_id is not distinct from old.source_lead_id then
+    return new;
+  end if;
+
+  select l.archived_at, l.public_intake_metadata
+    into v_archived_at, v_metadata
+    from public.leads as l
+   where l.id = new.source_lead_id
+   for update;
+
+  if found
+     and v_archived_at is not null
+     and v_metadata->>'environment' = 'qa'
+     and v_metadata->>'contract_version' = 'cp42b-v2' then
+    raise exception 'Archived QA intake leads cannot be converted into a client.'
+      using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$function$;
+
+alter function public.reject_client_for_archived_cp42b_qa_lead() owner to postgres;
+revoke all on function public.reject_client_for_archived_cp42b_qa_lead() from public, anon, authenticated, service_role;
+
+create trigger reject_client_for_archived_cp42b_qa_lead
+before insert or update of source_lead_id on public.clients
+for each row execute function public.reject_client_for_archived_cp42b_qa_lead();
+
+create function public.archive_cp42b_qa_intake(p_intake_submission_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -68,8 +113,11 @@ declare
   v_request public.public_lead_intake_requests%rowtype;
   v_seed public.public_quote_draft_seeds%rowtype;
   v_audit_count integer;
+  v_request_count integer;
+  v_seed_count integer;
   v_draft_count integer;
   v_audit_events text[];
+  v_public_submission_id uuid;
   v_archived_at timestamptz;
   v_updated_lead jsonb;
   v_rows integer;
@@ -115,10 +163,17 @@ begin
     raise exception 'QA intake link changed during archival.' using errcode = '40001';
   end if;
 
-  if v_lead.public_intake_last_submission_id is distinct from p_intake_submission_id
+  -- intake_submissions.id is not the public request submission_id. Resolve
+  -- the canonical public ID from the stored intake payload and verify both
+  -- representations agree before touching request, seed, or audit rows.
+  v_public_submission_id := nullif(v_intake.raw_payload->>'submission_id', '')::uuid;
+  if v_public_submission_id is null
+     or v_intake.raw_payload->>'environment' is distinct from 'qa'
+     or v_intake.raw_payload->>'version' is distinct from 'cp42b-v2'
+     or v_lead.public_intake_last_submission_id is distinct from v_public_submission_id
      or v_lead.public_intake_metadata->>'environment' is distinct from 'qa'
      or v_lead.public_intake_metadata->>'contract_version' is distinct from 'cp42b-v2'
-     or v_lead.public_intake_metadata->>'submission_id' is distinct from p_intake_submission_id::text then
+     or v_lead.public_intake_metadata->>'submission_id' is distinct from v_public_submission_id::text then
     raise exception 'QA lead provenance does not match the authorized fixture.' using errcode = '42501';
   end if;
 
@@ -165,10 +220,22 @@ begin
     raise exception 'QA fixture state differs from the verified precondition.' using errcode = '55000';
   end if;
 
+  select count(*)::integer
+    into v_request_count
+    from public.public_lead_intake_requests as r
+   where r.submission_id = v_public_submission_id
+     and r.lead_id = v_lead_id
+     and r.contract_version = 'cp42b-v2'
+     and r.processing_status = 'pending_review';
+
+  if v_request_count <> 1 then
+    raise exception 'Expected exactly one QA idempotency request.' using errcode = '55000';
+  end if;
+
   select r.*
     into v_request
     from public.public_lead_intake_requests as r
-   where r.submission_id = p_intake_submission_id
+    where r.submission_id = v_public_submission_id
      and r.lead_id = v_lead_id
      and r.contract_version = 'cp42b-v2'
      and r.processing_status = 'pending_review'
@@ -178,11 +245,22 @@ begin
     raise exception 'QA idempotency request is missing or inconsistent.' using errcode = 'P0002';
   end if;
 
+  select count(*)::integer
+    into v_seed_count
+    from public.public_quote_draft_seeds as s
+   where s.submission_id = v_public_submission_id
+     and s.lead_id = v_lead_id;
+
+  if v_seed_count <> 1 then
+    raise exception 'Expected exactly one QA quote seed.' using errcode = '55000';
+  end if;
+
   select s.*
     into v_seed
     from public.public_quote_draft_seeds as s
-   where s.submission_id = p_intake_submission_id
-     and s.lead_id = v_lead_id;
+    where s.submission_id = v_public_submission_id
+     and s.lead_id = v_lead_id
+   for update;
 
   if not found then
     raise exception 'QA quote seed is missing or inconsistent.' using errcode = 'P0002';
@@ -191,7 +269,7 @@ begin
   select count(*)::integer, array_agg(a.event_type order by a.event_type)
     into v_audit_count, v_audit_events
     from public.public_quote_intake_audit as a
-   where a.submission_id = p_intake_submission_id
+   where a.submission_id = v_public_submission_id
      and a.lead_id = v_lead_id
      and a.seed_id = v_seed.seed_id;
 
@@ -251,13 +329,14 @@ begin
     )
   );
 
-  if (select count(*) from public.public_quote_intake_audit where submission_id = p_intake_submission_id) <> 4 then
+  if (select count(*) from public.public_quote_intake_audit where submission_id = v_public_submission_id) <> 4 then
     raise exception 'The append-only intake audit set changed during archival.' using errcode = '55000';
   end if;
 
   return jsonb_build_object(
     'status', 'archived',
     'intake_id', p_intake_submission_id,
+    'public_submission_id', v_public_submission_id,
     'lead_id', v_lead_id,
     'draft_id', v_draft.id,
     'audit_rows_preserved', v_audit_count

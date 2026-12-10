@@ -57,24 +57,25 @@ insert into public.leads (
   id, full_name, phone, service_type, status, public_intake_last_submission_id,
   public_intake_metadata, customer_type
 )
-select lead_id, person_label, phone, 'residential', 'new', submission_id,
+select lead_id, person_label, phone, 'residential', 'new',
+       case person_label when 'Synthetic local fixture Empresa' then '344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid else 'bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid end,
        jsonb_build_object(
          'source', 'public_web', 'environment', 'qa',
-         'submission_id', submission_id::text,
+          'submission_id', case person_label when 'Synthetic local fixture Empresa' then '344e18f8-c0c7-4bc4-b6be-7afc11d587a8' else 'bde16c79-4ad0-4fb4-a1cc-4931e9bed6af' end,
          'review_state', 'pending_review',
          'contract_version', 'cp42b-v2'
        ),
        case when person_label like '%Empresa' then 'empresa' else 'particular' end
 from fixtures;
 
-with fixtures(submission_id, lead_id, person_label, phone, customer_type) as (
+with fixtures(submission_id, lead_id, person_label, phone, customer_type, public_submission_id) as (
   values
     ('b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid,
      'LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9',
-     'Synthetic local fixture Empresa', '600000001', 'empresa'),
+      'Synthetic local fixture Empresa', '600000001', 'empresa', '344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid),
     ('12e5e271-6a2c-4343-8767-f43cc958472d'::uuid,
      'LEAD-CP42B-2ffbe802-e547-4217-a9a2-d58686f8cb1a',
-     'Synthetic local fixture Particular', '600000002', 'particular')
+      'Synthetic local fixture Particular', '600000002', 'particular', 'bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid)
 )
 insert into public.intake_submissions (
   id, source, status, normalized_input, raw_payload, lead_id
@@ -84,15 +85,15 @@ select submission_id, 'public_quote_request', 'received',
          'fullName', person_label, 'phone', phone,
          'consentQuoteProcessing', true
        ),
-       jsonb_build_object('version', 'cp42b-v2', 'environment', 'qa'),
+        jsonb_build_object('version', 'cp42b-v2', 'environment', 'qa', 'submission_id', public_submission_id::text),
        lead_id
 from fixtures;
 
 with fixtures(submission_id, lead_id) as (
   values
-    ('b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid,
+     ('344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid,
      'LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9'),
-    ('12e5e271-6a2c-4343-8767-f43cc958472d'::uuid,
+     ('bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid,
      'LEAD-CP42B-2ffbe802-e547-4217-a9a2-d58686f8cb1a')
 )
 insert into public.public_lead_intake_requests (
@@ -136,10 +137,10 @@ update public.intake_submissions as i
 
 with fixtures(submission_id, lead_id, seed_id) as (
   values
-    ('b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid,
+     ('344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid,
      'LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9',
      '04cb1064-1f36-4fb3-b398-c2de94377823'::uuid),
-    ('12e5e271-6a2c-4343-8767-f43cc958472d'::uuid,
+     ('bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid,
      'LEAD-CP42B-2ffbe802-e547-4217-a9a2-d58686f8cb1a',
      'c94d6944-6bd8-4ebf-8f06-2149599c7458'::uuid)
 )
@@ -148,10 +149,10 @@ select seed_id, submission_id, lead_id from fixtures;
 
 with fixtures(submission_id, lead_id, seed_id) as (
   values
-    ('b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid,
+     ('344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid,
      'LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9',
      '04cb1064-1f36-4fb3-b398-c2de94377823'::uuid),
-    ('12e5e271-6a2c-4343-8767-f43cc958472d'::uuid,
+     ('bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid,
      'LEAD-CP42B-2ffbe802-e547-4217-a9a2-d58686f8cb1a',
      'c94d6944-6bd8-4ebf-8f06-2149599c7458'::uuid)
 ), events(submission_id, lead_id, seed_id, event_type) as (
@@ -172,8 +173,8 @@ select count(*)::integer as row_count,
        md5(string_agg(to_jsonb(a)::text, '' order by a.event_id)) as digest
   from public.public_quote_intake_audit as a
  where a.submission_id in (
-   'b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid,
-   '12e5e271-6a2c-4343-8767-f43cc958472d'::uuid
+   '344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid,
+   'bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid
  );
 
 -- The authenticated role without a staff subject must fail closed.
@@ -341,6 +342,15 @@ begin
   exception when check_violation then
     null;
   end;
+
+  begin
+    perform public.convert_lead_to_client(
+      'LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9', null
+    );
+    raise exception 'expected convert_lead_to_client to reject archived QA lead';
+  exception when check_violation then
+    null;
+  end;
 end;
 $test$;
 
@@ -353,7 +363,7 @@ begin
   begin
     update public.public_quote_intake_audit
        set metadata = metadata || '{"tampered": true}'::jsonb
-     where submission_id = 'b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid;
+     where submission_id = '344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid;
     raise exception 'expected append-only trigger to reject update';
   exception when insufficient_privilege then
     null;
@@ -374,8 +384,8 @@ begin
     into v_after
     from public.public_quote_intake_audit as a
    where a.submission_id in (
-     'b76946f1-cd7a-4e6e-8942-c97a8a1f0963'::uuid,
-     '12e5e271-6a2c-4343-8767-f43cc958472d'::uuid
+     '344e18f8-c0c7-4bc4-b6be-7afc11d587a8'::uuid,
+     'bde16c79-4ad0-4fb4-a1cc-4931e9bed6af'::uuid
    );
   if v_before.row_count <> 8 or v_after.count <> 8 or v_before.digest <> v_after.md5 then
     raise exception 'append-only audit evidence changed';
@@ -408,7 +418,10 @@ begin
 
   if has_function_privilege('anon', 'public.archive_cp42b_qa_intake(uuid)', 'EXECUTE')
      or has_function_privilege('service_role', 'public.archive_cp42b_qa_intake(uuid)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.archive_cp42b_qa_intake(uuid)', 'EXECUTE') then
+     or not has_function_privilege('authenticated', 'public.archive_cp42b_qa_intake(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.reject_client_for_archived_cp42b_qa_lead()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.reject_client_for_archived_cp42b_qa_lead()', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.reject_client_for_archived_cp42b_qa_lead()', 'EXECUTE') then
     raise exception 'archive RPC execute grants exceed the authenticated boundary';
   end if;
 
@@ -438,6 +451,13 @@ begin
 
   if exists (select 1 from public.quotes where id = 'QUOTE-LOCAL-ARCHIVED-LEAD') then
     raise exception 'archived QA quote guard left a quote row';
+  end if;
+
+  if exists (
+    select 1 from public.clients
+     where source_lead_id = 'LEAD-CP42B-947eefab-0dd0-43bc-b53c-7e209e0042e9'
+  ) then
+    raise exception 'archived QA client conversion left a client row';
   end if;
 
   if exists (

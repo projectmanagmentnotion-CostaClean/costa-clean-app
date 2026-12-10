@@ -1,14 +1,22 @@
 # Supabase DB Push Lock
 
-## Estado vigente tras repairs metadata-only en QA y produccion
+## Current read-only status — 2026-12-10
+
+`db push` remains **BLOCKED**. The July 22 snapshots below are historical and do not describe the current QA project. A read-only inspection of CostaClean QA (`kpvvydthlxupjjqqdpxy`) found the `supabase_migrations` schema and `schema_migrations` table, with 116 unique registered versions; the latest is `20261209180029` (`crm_intake_permissions_p0`). PR #40's local migration file `20261209100000_public_quote_customer_type_to_crm.sql` is registered remotely as version `20261209155417`; PR #41 is registered as `20261209180029`.
+
+The checkout contains 30 local migration SQL files. A numeric-prefix-only comparison found 2 exact local-prefix matches, 28 local-only prefixes, and 114 remote versions with no exact local file prefix. This comparison does not account for aliases, renames, or historical SQL stored outside this checkout; it is evidence of unresolved mapping, not a migration plan. No `migration repair`, metadata write, `db push`, or migration execution was performed. Production was not queried as part of this current snapshot.
+
+Keep the lock and use [QA_MIGRATION_HISTORY_READONLY_20261210.md](evidence/QA_MIGRATION_HISTORY_READONLY_20261210.md) as the current QA evidence. Do not edit or rewrite executed migration files to make the counts line up. Resolve provenance and an isolated zero-pending plan before any future `db push`.
+
+## Historical snapshot — 2026-07-22: metadata repair in QA and Production
 
 QA y produccion registran ahora exactamente las tres incrementales canonicas; la baseline QA-only sigue excluida. El lock permanece activo porque esas tres entradas no reconstruyen la historia legacy, los nombres fisicos `20260721` siguen siendo ambiguos, la baseline permanece dentro del directorio y no existe un gate CLI revisado que demuestre cero SQL pendiente. Metadata reconciliada no equivale a `db push` seguro. Evidencia: [PRODUCTION_MIGRATION_METADATA_REPAIR_GATE_20260722.md](PRODUCTION_MIGRATION_METADATA_REPAIR_GATE_20260722.md).
 
-## Estado historico tras el gate QA metadata-only
+## Historical snapshot — 2026-07-22: QA metadata-only gate
 
 QA oficial ya contiene exactamente las tres incrementales canonicas bajo `supabase_migrations`; la baseline QA-only sigue excluida. Produccion continua sin historial reconciliado y no existe un plan revisado de `db push` con cero SQL para la cadena completa. Por ello este lock sigue activo sin excepciones. Esta actualizacion prevalece sobre las descripciones historicas inferiores. Evidencia: [QA_MIGRATION_METADATA_REPAIR_GATE_20260722.md](QA_MIGRATION_METADATA_REPAIR_GATE_20260722.md).
 
-## Estado
+## Historical state at last July 22 inspection
 
 `db push` está bloqueado. QA y producción no contienen el schema `supabase_migrations` y, por tanto, no registran ninguna de las migraciones que ya están materialmente aplicadas.
 
@@ -31,7 +39,7 @@ npm run supabase:db:push
 
 La protección npm no puede interceptar un `npx supabase db push` escrito directamente. Esa operación sigue prohibida por [CODEX_WORKFLOW.md](CODEX_WORKFLOW.md), [APP_QUALITY_GATES.md](APP_QUALITY_GATES.md) y este lock.
 
-## Motivo
+## Historical rationale at last July 22 inspection
 
 - Hay cuatro archivos en `supabase/migrations`, pero QA y producción registran cero versiones.
 - Dos archivos usan el mismo prefijo/version `20260721`.

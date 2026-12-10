@@ -64,6 +64,14 @@ Resume cleanup only with a path that preserves the eight audit rows, or with a s
 - Draft security PR #41 is open against PR #40’s candidate branch: `https://github.com/projectmanagmentnotion-CostaClean/costa-clean-app/pull/41`. Commit `89125b498e9790d6a288c3b21ca6f2a7d45aa813` is pushed. PR #40 has a link to #41; neither is merged.
 - Production migration and publication remain unauthorized and unperformed.
 
+## Recovery follow-up — 2026-12-10
+
+- Recovered the existing worktree at `C:\Users\USUARIO\costa-clean-app\.worktrees\crm-intake-p0-permissions`; branch `codex/crm-intake-p0-permissions` was clean and matched `origin` at `5ce77d144efd93caf607c22f7f082c8f013a5458` before this documentation update. The older sibling path `C:\Users\USUARIO\costa-clean-app.worktrees\crm-intake-p0-permissions` is not the active checkout.
+- Read-only verification against Supabase QA `kpvvydthlxupjjqqdpxy` confirmed the two exact synthetic fixture groups remain: 2 `intake_submissions`, 2 `lead_drafts`, 2 `leads`, 2 `public_lead_intake_requests`, 2 `public_quote_draft_seeds`, and 8 `public_quote_intake_audit` rows.
+- The append-only trigger `public_quote_intake_audit_append_only` remains enabled (`O`). Foreign keys from `public_quote_intake_audit` to both `leads` and `public_quote_draft_seeds` use `RESTRICT`; `public_lead_intake_requests.lead_id` and `public_quote_draft_seeds.lead_id` also use `RESTRICT`. Deleting the parent leads or seeds while preserving all eight audit rows is therefore impossible under current referential constraints. Deleting the audit rows, changing constraints, disabling triggers, or using privileged SQL to circumvent application authorization is out of scope and was not attempted.
+- No cleanup write was performed. All eight audit events and their linked parents remain intact. The cleanup is **not complete**; it requires a separately designed, authorized archival/redaction path that preserves the audit contract or a schema owner decision about long-term retention. Do not retry the rejected full-delete transaction.
+- No Production writes, migration applications, or deployments occurred during this recovery follow-up.
+
 ## Retrospective
 
 The initial catalog check showed why grants and RLS must be evaluated separately: `lead_drafts` had anon table write grants in QA, and authenticated had table privileges outside row-level CRUD. The small fix closed those grants while preserving the existing active-staff predicate and server-side signed intake. Authorization tests should exercise both the real database role and the effective privilege catalog. Cleanup needs a fixture-specific path that preserves append-only audit evidence; a cleanup query must stop when its exact scope includes irreversible audit deletion, even when the remaining data is synthetic.

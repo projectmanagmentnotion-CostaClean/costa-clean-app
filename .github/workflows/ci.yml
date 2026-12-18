@@ -10,13 +10,19 @@ on:
         type: boolean
         required: false
         default: false
+      candidate_sha:
+        description: Full 40-character commit SHA to test without changing its branch
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   verify:
-    name: Verify (${{ matrix.os }})
+    name: Verify target ${{ inputs.candidate_sha || github.sha }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -35,10 +41,33 @@ jobs:
           - ubuntu-latest
           - windows-latest
     steps:
-      - name: Check out source
+      - name: Validate requested source SHA
+        env:
+          REQUESTED_SOURCE_SHA: ${{ inputs.candidate_sha || github.sha }}
+        run: |
+          node -e 'const sha=process.env.REQUESTED_SOURCE_SHA || ""; if (!/^[0-9a-f]{40}$/.test(sha)) { console.error("Expected a full lowercase 40-character commit SHA."); process.exit(1); }'
+
+      - name: Create exact-candidate check run
+        id: candidate_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha || github.sha }}
+          CHECK_NAME: CRM candidate CI / ${{ matrix.os }}
+          DETAILS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node -e 'const fs=require("node:fs"); const url="https://api.github.com/repos/"+process.env.GITHUB_REPOSITORY+"/check-runs"; const body={name:process.env.CHECK_NAME,head_sha:process.env.CANDIDATE_SHA,status:"in_progress",details_url:process.env.DETAILS_URL,external_id:process.env.GITHUB_RUN_ID+"-"+process.env.RUNNER_OS,output:{title:"Testing exact candidate commit",summary:"Requested commit: "+process.env.CANDIDATE_SHA}}; fetch(url,{method:"POST",headers:{Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},body:JSON.stringify(body)}).then(async r=>{const j=await r.json(); if(!r.ok||!j.id){console.error("Could not create exact-candidate check run:",r.status,j.message||"");process.exit(1)} fs.appendFileSync(process.env.GITHUB_OUTPUT,"id="+j.id+"\n");}).catch(e=>{console.error(e.message);process.exit(1)})'
+
+      - name: Check out exact source commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; node24
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
+
+      - name: Assert checked out source SHA
+        env:
+          REQUESTED_SOURCE_SHA: ${{ inputs.candidate_sha || github.sha }}
+        run: |
+          node -e 'const {execFileSync}=require("node:child_process"); const fs=require("node:fs"); const expected=process.env.REQUESTED_SOURCE_SHA; const actual=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(); if(actual!==expected){console.error("Refusing to test unexpected source SHA. Expected "+expected+"; got "+actual);process.exit(1)} fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Exact candidate SHA verified: "+actual+"\n")'
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0; node24
@@ -74,6 +103,18 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Complete exact-candidate check run
+        if: ${{ always() && steps.candidate_check.outputs.id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RUN_ID: ${{ steps.candidate_check.outputs.id }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha || github.sha }}
+          CHECK_CONCLUSION: ${{ job.status == 'success' && 'success' || job.status == 'cancelled' && 'cancelled' || 'failure' }}
+          CHECK_NAME: CRM candidate CI / ${{ matrix.os }}
+          DETAILS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node -e 'const fs=require("node:fs"); const url="https://api.github.com/repos/"+process.env.GITHUB_REPOSITORY+"/check-runs/"+process.env.CHECK_RUN_ID; const body={name:process.env.CHECK_NAME,head_sha:process.env.CANDIDATE_SHA,status:"completed",conclusion:process.env.CHECK_CONCLUSION,completed_at:new Date().toISOString(),details_url:process.env.DETAILS_URL,output:{title:"Exact candidate verification "+process.env.CHECK_CONCLUSION,summary:"Tested source commit: "+process.env.CANDIDATE_SHA}}; fetch(url,{method:"PATCH",headers:{Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},body:JSON.stringify(body)}).then(async r=>{const j=await r.json(); if(!r.ok){console.error("Could not complete exact-candidate check run:",r.status,j.message||"");process.exit(1)} fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Candidate check run: "+process.env.CHECK_NAME+" — "+process.env.CHECK_CONCLUSION+" — "+process.env.CANDIDATE_SHA+"\n")}).catch(e=>{console.error(e.message);process.exit(1)})'
 
   qa-project-scope:
     name: QA project scope (read only)

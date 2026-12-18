@@ -46,7 +46,10 @@ function createRecordId(prefix: string): string {
 }
 
 function getDraftPricing(leadDraft: LeadDraftRecord) {
-  return leadDraft.pricing_breakdown ?? leadDraft.quote_draft_seed.pricingBreakdown ?? null
+  const storedPricing = leadDraft.pricing_breakdown ?? leadDraft.quote_draft_seed.pricingBreakdown ?? null
+  return storedPricing && typeof storedPricing.subtotal === 'number' && typeof storedPricing.taxAmount === 'number' && typeof storedPricing.total === 'number'
+    ? storedPricing
+    : null
 }
 
 function getEnginePricing(leadDraft: LeadDraftRecord) {

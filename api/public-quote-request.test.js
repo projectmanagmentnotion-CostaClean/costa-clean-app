@@ -113,7 +113,7 @@ describe('CRM Production public intake boundary', () => {
     globalThis.fetch = vi.fn(async (url, options = {}) => {
       const target = new URL(url)
       const method = options.method || 'GET'
-      if (method === 'POST' || method === 'PATCH') writes.push({ method, pathname: target.pathname })
+      if (method === 'POST' || method === 'PATCH') writes.push({ method, pathname: target.pathname, body: JSON.parse(options.body) })
       if (target.pathname.endsWith('/intake_submissions') && method === 'GET') return Response.json([])
       if (target.pathname.endsWith('/leads') && method === 'GET') return Response.json([])
       if (target.pathname.endsWith('/lead_drafts') && method === 'GET') return Response.json([])
@@ -131,6 +131,63 @@ describe('CRM Production public intake boundary', () => {
     expect(writes.map(({ method, pathname }) => [method, pathname])).toEqual([
       ['POST', '/rest/v1/intake_submissions'], ['POST', '/rest/v1/leads'], ['POST', '/rest/v1/lead_drafts'], ['PATCH', '/rest/v1/intake_submissions'],
     ])
+    expect(writes.find((write) => write.pathname.endsWith('/leads'))?.body).not.toHaveProperty('customer_type')
+  })
+
+  it('keeps customer_type from the signed Web envelope through intake, lead and draft writes', async () => {
+    setupEnvironment()
+    const writes = []
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      const target = new URL(url)
+      const method = options.method || 'GET'
+      if (method === 'POST' || method === 'PATCH') {
+        writes.push({ method, pathname: target.pathname, body: JSON.parse(options.body) })
+      }
+      if (method === 'GET') return Response.json([])
+      if (target.pathname.endsWith('/intake_submissions') && method === 'POST') return Response.json([{ id: 'synthetic-intake-classified' }])
+      if (target.pathname.endsWith('/leads') && method === 'POST') return Response.json([{ id: 'synthetic-lead-classified' }])
+      if (target.pathname.endsWith('/lead_drafts') && method === 'POST') return Response.json([{ id: 'synthetic-draft-classified' }])
+      if (target.pathname.endsWith('/intake_submissions') && method === 'PATCH') return Response.json([{ id: 'synthetic-intake-classified' }])
+      throw new Error(`Unexpected mocked Supabase request ${method} ${target.pathname}`)
+    })
+
+    const request = signedRequest({ customer_type: 'empresa' }, 'synthetic-customer-type')
+    const response = createResponse()
+    await handler({ method: 'POST', headers: request.headers, body: request.body, socket: { remoteAddress: 'synthetic-customer-type' } }, response)
+
+    expect(response.statusCode).toBe(200)
+    expect(writes.find((write) => write.pathname.endsWith('/intake_submissions') && write.method === 'POST')?.body.normalized_input.customerType).toBe('empresa')
+    expect(writes.find((write) => write.pathname.endsWith('/leads') && write.method === 'POST')?.body.customer_type).toBe('empresa')
+    expect(writes.find((write) => write.pathname.endsWith('/lead_drafts') && write.method === 'POST')?.body.normalized_input.customerType).toBe('empresa')
+
+    const particularRequest = signedRequest({
+      submissionId: '33333333-3333-4333-8333-333333333333',
+      normalizedInput: { ...signedRequest().body.normalizedInput, customerType: 'particular' },
+    }, 'synthetic-customer-type-particular')
+    const particularResponse = createResponse()
+    await handler({ method: 'POST', headers: particularRequest.headers, body: particularRequest.body, socket: { remoteAddress: 'synthetic-customer-type-particular' } }, particularResponse)
+    expect(particularResponse.statusCode).toBe(200)
+    expect(writes.filter((write) => write.pathname.endsWith('/lead_drafts') && write.method === 'POST').at(-1)?.body.normalized_input.customerType).toBe('particular')
+  })
+
+  it('rejects invalid or conflicting customer type aliases without CRM writes', async () => {
+    setupEnvironment()
+    globalThis.fetch = vi.fn()
+    const conflicting = signedRequest({
+      customer_type: 'empresa',
+      normalizedInput: { ...signedRequest().body.normalizedInput, customerType: 'particular' },
+    }, 'synthetic-customer-type-conflict')
+    const response = createResponse()
+    await handler({ method: 'POST', headers: conflicting.headers, body: conflicting.body }, response)
+    expect(response.statusCode).toBe(400)
+    expect(response.body.fieldErrors.customerType).toBeTruthy()
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+
+    const invalid = signedRequest({ customer_type: 'autonomo' }, 'synthetic-customer-type-invalid')
+    const invalidResponse = createResponse()
+    await handler({ method: 'POST', headers: invalid.headers, body: invalid.body }, invalidResponse)
+    expect(invalidResponse.statusCode).toBe(400)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it('rejects missing signatures, QA signatures, and Production URL misconfiguration before writes', async () => {

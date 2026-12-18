@@ -41,6 +41,8 @@ export function V3LeadWorkspace({ lead, draft, quotes, client, onBack, onRefresh
   const [feedback, setFeedback] = useState<string | null>(null)
   const [form, setForm] = useState({ full_name: lead.full_name, phone: lead.phone, city: lead.city ?? '', status: lead.status })
   const pricing = draft ? draftPricing(draft) : null
+  const customerType = draft?.normalized_input.customerType ?? lead.customer_type ?? null
+  const customerTypeLabel = customerType === 'particular' ? 'Particular' : customerType === 'empresa' ? 'Empresa' : null
   const reviewed = draft?.ai_draft_status === 'reviewed'
   const canConvertDraft = Boolean(draft && reviewed && pricing && !isForbiddenServiceRequested(draft.normalized_input) && ['matched_existing_lead', 'ready_for_review', 'converted'].includes(draft.status))
   const draftWhatsApp = draft ? buildWhatsAppUrl(draft.phone, { text: draftMessage(draft) }) : null
@@ -121,7 +123,7 @@ export function V3LeadWorkspace({ lead, draft, quotes, client, onBack, onRefresh
     </V3Section>
     <V3Section label="Presupuestos">{quotes.length ? <div className="v3-relation-list">{quotes.map((quote) => <button key={quote.id} type="button" className="v3-relation-row" onClick={() => onOpenQuote(quote.id)}><span><strong>{quote.display_code ?? 'Presupuesto'}</strong><small>{formatCurrency(quote.total)} · {getStatusLabel(quote.status)}</small></span><V3Icon name="forward" size={16} /></button>)}</div> : <p className="v3-section-copy">Sin presupuestos relacionados.</p>}</V3Section>
     <V3Section label="Cliente">{client ? <button type="button" className="v3-relation-row" onClick={() => onOpenClient(client.id)}><span><strong>Cliente vinculado</strong><small>{client.display_code ?? client.full_name}</small></span><V3Icon name="forward" size={16} /></button> : <p className="v3-section-copy">Sin cliente vinculado.</p>}</V3Section>
-    <V3Section label="Datos"><dl className="v3-facts"><div><dt>Nombre</dt><dd>{lead.full_name}</dd></div><div><dt>Teléfono</dt><dd>{lead.phone}</dd></div><div><dt>Email</dt><dd>{lead.email ?? 'No disponible'}</dd></div><div><dt>Ciudad</dt><dd>{lead.city ?? 'No disponible'}</dd></div></dl></V3Section>
+    <V3Section label="Datos"><dl className="v3-facts">{customerTypeLabel ? <div><dt>Tipo de cliente</dt><dd>{customerTypeLabel}</dd></div> : null}<div><dt>Nombre</dt><dd>{lead.full_name}</dd></div><div><dt>Teléfono</dt><dd>{lead.phone}</dd></div><div><dt>Email</dt><dd>{lead.email ?? 'No disponible'}</dd></div><div><dt>Ciudad</dt><dd>{lead.city ?? 'No disponible'}</dd></div></dl></V3Section>
     <V3Section label="Historial"><p className="v3-section-copy">Estado actual: {getStatusLabel(lead.status)}. {draft ? `Borrador ${reviewed ? 'revisado' : 'pendiente'}.` : 'Sin borrador asociado.'}</p></V3Section>
     <V3SecondaryAction onClick={() => setIsMoreOpen(true)}>Más</V3SecondaryAction>
     {isMoreOpen ? <V3BottomSheet title="Más acciones del lead" onClose={() => setIsMoreOpen(false)}><div className="v3-bottom-sheet__content"><V3SecondaryAction onClick={() => { setIsMoreOpen(false); setIsEditOpen(true) }}>Editar lead</V3SecondaryAction><V3SecondaryAction onClick={() => { setIsMoreOpen(false); setIsArchiveConfirmOpen(true) }}>{lead.archived_at ? 'Restaurar lead' : 'Archivar lead'}</V3SecondaryAction>{draft ? <V3SecondaryAction onClick={() => void run(async () => { await regenerateLeadDraftMessages(draft) }, 'Borradores regenerados; requieren nueva revisión.')}>Regenerar borradores</V3SecondaryAction> : null}</div></V3BottomSheet> : null}

@@ -442,6 +442,12 @@ export function ClientDetailCard({
                 <span className="detail-label">Cliente</span>
                 <strong>{formatClientLabel(client)}</strong>
               </div>
+              {client.customer_type ? (
+                <div className="detail-row">
+                  <span className="detail-label">Tipo de cliente</span>
+                  <strong>{client.customer_type === 'empresa' ? 'Empresa' : 'Particular'}</strong>
+                </div>
+              ) : null}
               <div className="detail-row">
                 <span className="detail-label">Codigo interno</span>
                 <strong>{client.display_code ?? client.id}</strong>

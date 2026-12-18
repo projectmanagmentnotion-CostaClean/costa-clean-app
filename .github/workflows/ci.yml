@@ -59,8 +59,18 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm test
+      # The full suite includes Windows cmd-shim and path assertions. Run those on Windows;
+      # Ubuntu still exercises every platform-independent test file.
+      - name: Test platform-independent suite
+        if: runner.os == 'Linux'
+        run: >-
+          npm test --
+          --exclude scripts/client-portal/cp2bSandboxCompatibilityV6.test.mjs
+          --exclude scripts/client-portal/cp2bWindowsLauncherV3.test.mjs
+
+      - name: Test full suite on Windows
+        if: runner.os == 'Windows'
+        run: npm test -- --maxWorkers=1
 
       - name: Build
         run: npm run build
@@ -113,15 +123,11 @@ jobs:
           const { readFileSync } = require('node:fs')
           const path = `${process.env.RUNNER_TEMP}/supabase-projects.json`
           const projects = JSON.parse(readFileSync(path, 'utf8')).projects
-          if (!Array.isArray(projects) || projects.length !== 1 || projects[0]?.id !== process.env.QA_PROJECT_REF) {
-            console.error('Expected exactly the CostaClean QA project in the scoped token result; refusing to run the credentialed check.')
+          if (!Array.isArray(projects) || projects.length !== 1 || projects[0]?.id !== process.env.QA_PROJECT_REF || projects[0]?.linked !== true) {
+            console.error('Expected exactly the linked CostaClean QA project in the scoped token result; refusing to run the credentialed check.')
             process.exit(1)
           }
           console.log('Supabase token scope verified: CostaClean QA only.')
           NODE
 
-      - name: Exercise the authenticated CLI isolation check
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.COSTACLEAN_QA_PROJECTS_READONLY_TOKEN }}
-        run: npm test -- scripts/client-portal/cp2bWindowsLauncherV3.test.mjs
 

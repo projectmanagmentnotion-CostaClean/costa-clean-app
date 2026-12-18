@@ -1,0 +1,133 @@
+name: Application CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_qa_scope:
+        description: Run the read-only, project-scoped Supabase QA CLI check
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # Unit tests run without any remote project configuration or credentials.
+      SUPABASE_ACCESS_TOKEN: ''
+      SUPABASE_SERVICE_ROLE_KEY: ''
+      SUPABASE_PROJECT_ID: ''
+      SUPABASE_URL: ''
+      VITE_SUPABASE_URL: ''
+      VITE_SUPABASE_ANON_KEY: ''
+      VERCEL_TOKEN: ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; node24
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0; node24
+        with:
+          node-version: 24.12.0
+          cache: npm
+
+      - name: Use a shell-safe temporary path on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      # The full suite includes Windows cmd-shim and path assertions. Run those on Windows;
+      # Ubuntu still exercises every platform-independent test file.
+      - name: Test platform-independent suite
+        if: runner.os == 'Linux'
+        run: >-
+          npm test --
+          --exclude scripts/client-portal/cp2bSandboxCompatibilityV6.test.mjs
+          --exclude scripts/client-portal/cp2bWindowsLauncherV3.test.mjs
+
+      - name: Test full suite on Windows
+        if: runner.os == 'Windows'
+        run: npm test -- --maxWorkers=1
+
+      - name: Build
+        run: npm run build
+
+  qa-project-scope:
+    name: QA project scope (read only)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_qa_scope }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: costa-clean-qa-readonly
+    permissions:
+      contents: read
+    env:
+      QA_PROJECT_REF: kpvvydthlxupjjqqdpxy
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1; node24
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0; node24
+        with:
+          node-version: 24.12.0
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Mark only the QA project as linked
+        run: |
+          mkdir -p supabase/.temp
+          printf '%s\n' "$QA_PROJECT_REF" > supabase/.temp/project-ref
+
+      - name: Verify the Supabase token can see QA only
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.COSTACLEAN_QA_PROJECTS_READONLY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo "::error::Configure a project-scoped QA-only PAT in the costa-clean-qa-readonly environment."
+            exit 1
+          fi
+          if [[ "$SUPABASE_ACCESS_TOKEN" != sbp_fc* ]]; then
+            echo "::error::The QA check accepts only a scoped Supabase PAT."
+            exit 1
+          fi
+          ./node_modules/.bin/supabase projects list --output json > "$RUNNER_TEMP/supabase-projects.json"
+          node <<'NODE'
+          const { readFileSync } = require('node:fs')
+          const path = `${process.env.RUNNER_TEMP}/supabase-projects.json`
+          const projects = JSON.parse(readFileSync(path, 'utf8')).projects
+          if (!Array.isArray(projects) || projects.length !== 1 || projects[0]?.id !== process.env.QA_PROJECT_REF || projects[0]?.linked !== true) {
+            console.error('Expected exactly the linked CostaClean QA project in the scoped token result; refusing to run the credentialed check.')
+            process.exit(1)
+          }
+          console.log('Supabase token scope verified: CostaClean QA only.')
+          NODE
+
+

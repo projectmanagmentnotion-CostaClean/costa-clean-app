@@ -28,6 +28,13 @@ The focused phone-match correction is implemented and locally verified, but it d
 
 These are source-level findings, independently confirmed by a separate read-only reviewer. No Production request was sent.
 
+## Contract mapping required before replacing the route
+
+- The deployed QA CP42B v2 contract requires `environment: 'qa'`, `source: 'public_web'`, `submission_id` as a UUID, `customer_type`, privacy/consent fields, attribution, and bounded operational notes. Its idempotency header is `x-costa-idempotency-key`; its HMAC covers the exact raw JSON body with a five-minute timestamp window.
+- The current browser API sends `source: 'public_quote_form'`, normalized form data, timing and a honeypot value. It sends no submission UUID and no signature. A Vercel-side relay would need to validate/map this payload, create a stable idempotency UUID, serialize the exact CP42B body, and sign it server-side. The Edge Function itself holds the service-role key; Vercel should not.
+- CP42B returns a public `receiptId` only. The current UI contract requires internal `leadDraftId`/`leadId` fields and displays `leadDraftId` as the visitor's “Referencia”. The response contract therefore needs a deliberate change so the public UI uses a public receipt, not an internal CRM identifier.
+- These are necessary implementation decisions, not runtime-certified behavior. The user has not supplied an existing Production endpoint contract; QA's HMAC secret is not present in the Vercel Preview metadata snapshot, and the exact Preview deployment is absent. No secret was read or transmitted, and no UI/API change was guessed.
+
 ## Phone-match correction
 
 The local candidate now returns the matched existing lead without PATCHing it. A focused signed-request test covers an Empresa submission matching a Particular lead and asserts there is no lead POST/PATCH and the original lead classification, name, email and status stay intact. The new intake/draft keeps the requester's submitted customer type and is marked `matched_existing_lead`.

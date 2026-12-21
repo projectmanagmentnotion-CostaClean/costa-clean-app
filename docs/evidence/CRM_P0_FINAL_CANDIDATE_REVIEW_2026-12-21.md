@@ -19,6 +19,7 @@ The focused phone-match correction is implemented and locally verified, but it d
 - In `api/_lib/publicQuoteRequestHandler.js`, `legacy` is not included in `isWebIntake` or `isSignedWebIntake`. The kill switch and `verifyPublicWebIntake` are therefore not applied. The handler uses `SUPABASE_SERVICE_ROLE_KEY` and writes `intake_submissions`, `leads`, and `lead_drafts` directly over REST.
 - Idempotency is conditional on `isWebIntake`; the legacy Production route does not use it. It also does not write `public_quote_intake_audit` or `audit_events`.
 - The signed QA CP42B flow and its eight audit records exercise a different endpoint/data contract (`public_lead_intake_requests` and `public_quote_draft_seeds`). That evidence cannot be transferred to this frontend path.
+- Read-only inspection of Supabase QA `public-lead-intake` v31 confirms it is pinned in code to the QA project ref, requires the QA environment/HMAC and uses `verify_jwt=false` with its own application-level verification. Its `cp42b-v2` branch calls the QA-only `submit_public_quote_request_qa` RPC. No corresponding Production Edge Function source or route is present in this repository; the QA function cannot be reused as a Production target.
 
 These are source-level findings, independently confirmed by a separate read-only reviewer. No Production request was sent.
 
@@ -40,7 +41,7 @@ The draft still stores `matched_lead_id` based on phone/email matching. That ass
 
 - PR #40 is still open, draft, mergeable, head `c76c960457a74e974036a5fb62bbfb07f9c192b2`.
 - PR #41 is still open, draft, mergeable, head `275d911f7614cdef45a1327512e2ca633cc4aed6`, based on #40.
-- Neither PR head includes the uncommitted local phone-match correction. No new exact-head CI run exists for this correction.
+- Neither remote PR head includes local candidate commit `e1a972a169df6a8ac13ccc3865b3b8671dd8c0db`. The local branch is one commit ahead of exact #41 head, and no new exact-head CI run exists for it. No push or merge occurred.
 - #40's canonical file is `20261209100000_public_quote_customer_type_to_crm.sql`, SHA-256 `40D07E8B71E06F87C411FE84BB90A80964624273F81F339D0BA0BB301980B00C`. QA records the applied version as `20261209155417`; the version mismatch is a migration identity/numbering discrepancy. The QA execution used inline SQL rather than the tracked file byte-for-byte; the recorded differences were formatting and exception wording. The evidence supports semantic equivalence, not byte identity. Preserve this distinction in independent review and do not silently rewrite history.
 - #41's canonical migration is `20261209180029_crm_intake_permissions_p0.sql`, SHA-256 `F40D2E7E236DF02AFF9251E6C91DFA9E94DA07F7AF3E9AE8E20A3C544CB9329D`.
 - QA archival B is complete; its eight original audit events remain preserved and two archival audit events were appended. It was not repeated.
@@ -70,4 +71,4 @@ For the main Vercel project `costa-clean-app` (`prj_SjR3KtjAoBMhP5foigsyCEmxHojh
 
 ## Local implementation note
 
-The only code change present over exact PR #41 is the no-mutation phone-match behavior in `api/_lib/publicQuoteRequestHandler.js` plus its regression test in `api/public-quote-request.test.js`. Because the branch starts at exact PR #41 rather than the QA harness branch, the temporary QA adapter commits are excluded from this candidate. The final independent review found the lead change appropriate, with the matched relationship remaining review-pending as described above. No public-route architecture change was made because the correct audited endpoint contract is not present in this source tree.
+The only code change present over exact PR #41 is the no-mutation phone-match behavior in `api/_lib/publicQuoteRequestHandler.js` plus its regression test in `api/public-quote-request.test.js`. Because the branch starts at exact PR #41 rather than the QA harness branch, the temporary QA adapter commits are excluded from this candidate. A separate final reviewer confirmed compatibility with the PR #41 source and the critical Production route/audit blocker. No public-route architecture change was made because only a QA-specific audited Edge Function contract is available, not the corresponding Production implementation.

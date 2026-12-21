@@ -93,11 +93,13 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
 
   async function createOrUpdateLead(input, normalizedPhone, intakeSubmissionId, pricing) {
     const existingLead = await findExistingLead(input, normalizedPhone)
-    const leadPayload = buildLeadPayload(input, normalizedPhone, intakeSubmissionId, pricing, existingLead, 'public_quote_form')
     if (existingLead) {
-      const lead = await patchRow('leads', existingLead.id, leadPayload)
-      return { lead, matchedExistingLead: true }
+      // Public intake is not authority to replace or reclassify an existing
+      // CRM lead. Keep the new request on its intake/draft and let staff
+      // resolve the match before changing the canonical lead.
+      return { lead: existingLead, matchedExistingLead: true }
     }
+    const leadPayload = buildLeadPayload(input, normalizedPhone, intakeSubmissionId, pricing, null, 'public_quote_form')
     const lead = await insertRow('leads', leadPayload)
     return { lead, matchedExistingLead: false }
   }

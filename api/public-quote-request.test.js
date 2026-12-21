@@ -359,3 +359,72 @@ describe('CRM Production public intake boundary', () => {
     expect(responses.map((response) => response.statusCode)).toEqual([200, 200])
   })
 })
+
+describe('public intake existing lead match', () => {
+  it('does not patch or reclassify an existing lead matched by phone', async () => {
+    setupEnvironment()
+    const writes = []
+    const existingLead = {
+      id: 'synthetic-existing-lead',
+      full_name: 'Existing QA lead',
+      phone: '+34000000001',
+      email: 'existing@example.invalid',
+      city: 'Existing QA city',
+      status: 'new',
+      normalized_phone: '+34000000001',
+      customer_type: 'particular',
+    }
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      const target = new URL(url)
+      expect(target.origin).toBe('https://wfxnwfcdjainpojhbdri.supabase.co')
+      expect(options.headers.apikey).toBe('synthetic-service-role-placeholder-for-mocked-test')
+      const method = options.method || 'GET'
+      if (method === 'POST' || method === 'PATCH') {
+        writes.push({ method, pathname: target.pathname, body: JSON.parse(options.body) })
+      }
+      if (method === 'GET' && target.pathname.endsWith('/leads') && target.search.includes('normalized_phone=eq.')) {
+        return Response.json([existingLead])
+      }
+      if (method === 'GET') return Response.json([])
+      if (method === 'POST' && target.pathname.endsWith('/intake_submissions')) {
+        return Response.json([{ id: 'synthetic-existing-match-intake' }])
+      }
+      if (method === 'POST' && target.pathname.endsWith('/lead_drafts')) {
+        return Response.json([{ id: 'synthetic-existing-match-draft' }])
+      }
+      if (method === 'PATCH' && target.pathname.endsWith('/intake_submissions')) {
+        return Response.json([{ id: 'synthetic-existing-match-intake' }])
+      }
+      throw new Error(`Unexpected mocked Supabase request ${method} ${target.pathname}`)
+    })
+
+    const request = signedRequest({
+      submissionId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      customer_type: 'empresa',
+      normalizedInput: {
+        ...signedRequest().body.normalizedInput,
+        fullName: 'Different QA requester',
+        phone: '+34000000001',
+        email: 'different-requester@example.invalid',
+      },
+    }, 'existing-lead-match')
+    const response = createResponse()
+    await handler({ method: 'POST', headers: request.headers, body: request.body, socket: { remoteAddress: 'synthetic-match' } }, response)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.body).toMatchObject({ ok: true, matchedExistingLead: true, leadId: existingLead.id })
+    expect(writes.some((write) => write.pathname.endsWith('/leads'))).toBe(false)
+    const draft = writes.find((write) => write.pathname.endsWith('/lead_drafts'))?.body
+    expect(draft).toMatchObject({
+      status: 'matched_existing_lead',
+      matched_lead_id: existingLead.id,
+      normalized_input: { customerType: 'empresa', fullName: 'Different QA requester' },
+    })
+    expect(existingLead).toMatchObject({
+      full_name: 'Existing QA lead',
+      email: 'existing@example.invalid',
+      status: 'new',
+      customer_type: 'particular',
+    })
+  })
+})

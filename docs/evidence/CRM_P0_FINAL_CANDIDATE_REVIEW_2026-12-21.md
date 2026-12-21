@@ -1,9 +1,13 @@
 # CRM P0 final candidate review
 
-**Review date:** 2026-12-21  
-**Worktree:** `codex/crm-p0-final-candidate`  
-**Candidate base:** PR #41 exact head `275d911f7614cdef45a1327512e2ca633cc4aed6` (which includes PR #40)  
-**Remote PRs:** #40 `c76c960457a74e974036a5fb62bbfb07f9c192b2`; #41 `275d911f7614cdef45a1327512e2ca633cc4aed6`  
+**Review date:** 2026-12-21
+
+**Worktree:** `codex/crm-p0-final-candidate`
+
+**Candidate base:** PR #41 exact head `275d911f7614cdef45a1327512e2ca633cc4aed6` (which includes PR #40)
+
+**Remote PRs:** #40 `c76c960457a74e974036a5fb62bbfb07f9c192b2`; #41 `275d911f7614cdef45a1327512e2ca633cc4aed6`
+
 **Production / merge / push / db push:** none performed
 
 ## Decision

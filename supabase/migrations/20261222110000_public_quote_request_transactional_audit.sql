@@ -320,9 +320,17 @@ BEGIN
   IF has_table_privilege('anon', 'public.public_quote_intake_audit_events', 'SELECT')
      OR has_table_privilege('anon', 'public.public_quote_intake_audit_events', 'INSERT')
      OR has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'UPDATE')
+     OR has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'DELETE')
+     OR has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'TRUNCATE')
+     OR has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'REFERENCES')
+     OR has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'TRIGGER')
      OR NOT has_table_privilege('authenticated', 'public.public_quote_intake_audit_events', 'SELECT')
      OR has_table_privilege('service_role', 'public.public_quote_intake_audit_events', 'UPDATE')
-     OR has_table_privilege('service_role', 'public.public_quote_intake_audit_events', 'DELETE') THEN
+     OR has_table_privilege('service_role', 'public.public_quote_intake_audit_events', 'DELETE')
+     OR has_table_privilege('service_role', 'public.public_quote_intake_audit_events', 'TRUNCATE')
+     OR has_table_privilege('service_role', 'public.public_quote_intake_audit_events', 'REFERENCES')
+     OR has_table_privilege('service_role', 'public.public_quote_intake_audit_events', 'TRIGGER') THEN
     RAISE EXCEPTION 'public quote audit table grants are invalid';
   END IF;
 

@@ -1,60 +1,41 @@
 # Supabase DB Push Lock
 
-## Estado vigente tras repairs metadata-only en QA y produccion
+## Estado vigente — 2026-12-22
 
-QA y produccion registran ahora exactamente las tres incrementales canonicas; la baseline QA-only sigue excluida. El lock permanece activo porque esas tres entradas no reconstruyen la historia legacy, los nombres fisicos `20260721` siguen siendo ambiguos, la baseline permanece dentro del directorio y no existe un gate CLI revisado que demuestre cero SQL pendiente. Metadata reconciliada no equivale a `db push` seguro. Evidencia: [PRODUCTION_MIGRATION_METADATA_REPAIR_GATE_20260722.md](PRODUCTION_MIGRATION_METADATA_REPAIR_GATE_20260722.md).
+`db push` y cualquier migración remota siguen bloqueados. Los metadatos de historial fueron reparados anteriormente en QA y Production: ambos registran las tres versiones incrementales canónicas `20260707120336`, `20260721183811` y `20260722114751`; la baseline QA-only `20260721134926` no se registró. Esas operaciones fueron metadata-only: no ejecutaron cuerpos de migración ni cambiaron schema/datos de negocio. Véanse [QA_MIGRATION_METADATA_REPAIR_GATE_20260722.md](QA_MIGRATION_METADATA_REPAIR_GATE_20260722.md) y [PRODUCTION_MIGRATION_METADATA_REPAIR_GATE_20260722.md](PRODUCTION_MIGRATION_METADATA_REPAIR_GATE_20260722.md).
 
-## Estado historico tras el gate QA metadata-only
+Existe evidencia de restauración completa local de la copia previa a P0 de Production en una imagen oficial Supabase PostgreSQL 17.6.1.143. El dump de origen es `production-2026-11-27.dump`, tamaño 972,908 bytes, SHA-256 `16D7F93DF1E48C5C4E4F3651B7615613F99582805BBC34D4B1F513B849F0D04D`; el restore con `pg_restore --exit-on-error` terminó sin errores SQL. El expediente externo `C:\Users\USUARIO\AppData\Local\CostaClean-Recovery\wfxnwfcdjainpojhbdri\2026-11-27\evidence\RECOVERY_EVIDENCE.md` registra comparación de inventario, filas, digests y catálogo. Este restore acredita recuperación de la copia anterior a P0 en el contenedor indicado; no acredita el historial remoto actual, un plan CLI sin SQL pendiente, ni la recuperabilidad de los cambios posteriores.
 
-QA oficial ya contiene exactamente las tres incrementales canonicas bajo `supabase_migrations`; la baseline QA-only sigue excluida. Produccion continua sin historial reconciliado y no existe un plan revisado de `db push` con cero SQL para la cadena completa. Por ello este lock sigue activo sin excepciones. Esta actualizacion prevalece sobre las descripciones historicas inferiores. Evidencia: [QA_MIGRATION_METADATA_REPAIR_GATE_20260722.md](QA_MIGRATION_METADATA_REPAIR_GATE_20260722.md).
+Una validación adicional de las migraciones candidatas se inició sobre un clon desechable del dump completo. Las migraciones #40, #41, el guard de coincidencia telefónica y la ruta transaccional se aplicaron en ese clon. #41 pasó su postcheck con `search_path=public,extensions`; con el search path por defecto del contenedor su comprobación textual de policy falló aunque el predicado inspeccionado era semánticamente el esperado. El postcheck ampliado de ACL de la migración transaccional fue editado después de la ejecución anterior y aún necesita una repetición limpia. El contenedor dejó de estar accesible por un bloqueo de Podman/Windows; no se afirma que la validación final de esa edición haya pasado. No se hicieron escrituras remotas.
 
-## Estado
+El lock se mantiene porque:
 
-`db push` está bloqueado. QA y producción no contienen el schema `supabase_migrations` y, por tanto, no registran ninguna de las migraciones que ya están materialmente aplicadas.
+- la historia remota legacy no está reconciliada contra una lista completa de migraciones materialmente aplicadas;
+- dos archivos históricos comparten el prefijo `20260721` y la baseline QA-only sigue en `supabase/migrations`;
+- no existe una ejecución revisada de `supabase migration list`/plan CLI que certifique cero SQL inesperado después de la reconciliación;
+- las migraciones candidatas nuevas `20261222100000` y `20261222110000` no se han aplicado en un proyecto remoto;
+- una restauración de backup no sustituye una prueba de upgrade desde el estado remoto actual ni una prueba de rollback de esas candidatas.
 
-Comandos prohibidos hasta un gate separado:
+## Operaciones prohibidas mientras el lock esté activo
 
-- `npx supabase db push`
-- `supabase db push`
-- `supabase migration repair`
-- INSERT/UPDATE/DELETE manual sobre tablas de historial de migraciones
-- cualquier wrapper que marque versiones como aplicadas
+- `npx supabase db push` o `supabase db push`;
+- `supabase migration repair`;
+- INSERT/UPDATE/DELETE manual en historial de migraciones;
+- cualquier wrapper que registre versiones como aplicadas;
+- ejecución remota de migraciones, incluso si se denomina “solo QA”, sin autorización puntual.
 
-## Protección local
+Los scripts `npm run db:push` y `npm run supabase:db:push` fallan intencionadamente. No interceptan un CLI invocado directamente.
 
-Los scripts siguientes fallan siempre de forma intencional:
+## Condiciones para levantar el lock
 
-```text
-npm run db:push
-npm run supabase:db:push
-```
+1. Resolver las identidades/versiones duplicadas y separar la baseline QA-only de incrementales productivas sin reescribir silenciosamente el historial.
+2. Completar inventario y respaldo privados del historial/schema en cada destino que se vaya a modificar.
+3. Obtener una revisión independiente del plan de reconciliación y demostrar en un entorno desechable el bootstrap, upgrade desde una copia representativa y recuperación.
+4. Obtener autorizaciones exactas e independientes para cualquier escritura de metadata o schema en QA y Production.
+5. Ejecutar una consulta/plan CLI revisado que muestre cero SQL pendiente inesperado, incluyendo el estado de cada migración candidata.
+6. Verificar los postchecks, permisos, RLS, auditoría e idempotencia de la candidata final y contar con aprobación independiente de seguridad/recuperación.
 
-La protección npm no puede interceptar un `npx supabase db push` escrito directamente. Esa operación sigue prohibida por [CODEX_WORKFLOW.md](CODEX_WORKFLOW.md), [APP_QUALITY_GATES.md](APP_QUALITY_GATES.md) y este lock.
-
-## Motivo
-
-- Hay cuatro archivos en `supabase/migrations`, pero QA y producción registran cero versiones.
-- Dos archivos usan el mismo prefijo/version `20260721`.
-- `20260721_qa_baseline_schema.sql` es una baseline exclusiva de QA y no debe ejecutarse en producción.
-- Las migraciones ya aplicadas por `psql` podrían reejecutarse; la baseline contiene creación no idempotente de objetos ya existentes.
-- Marcar versiones como aplicadas cambia metadata de base de datos y requiere autorización explícita separada.
-
-## Condición para desbloquear
-
-No se elimina este lock hasta que un sprint autorizado:
-
-1. defina versiones únicas y una separación segura entre baseline QA/bootstrap e incrementales productivas;
-2. capture backups privados de metadata/schema;
-3. pruebe la reconciliación en un entorno desechable;
-4. repare el historial de QA y producción con autorización explícita;
-5. demuestre que el plan de `db push` resultante contiene cero SQL pendiente inesperado;
-6. pase revisión de seguridad y gates completos.
-
-El manifiesto ya propone aliases lógicos únicos, pero no los activa ni resuelve el historial remoto. La estrategia vigente mantiene temporalmente los archivos en su ubicación para no cambiar su identidad antes del proof; la baseline QA-only queda clasificada como `never-push` y fuera de cualquier historial incremental.
-
-El proof desechable de este gate no se ejecutó: las únicas configuraciones locales apuntan a QA oficial y producción, ambos destinos prohibidos. El lock no se relaja hasta disponer de un tercer destino descartable, demostrar bootstrap/repair/plan de cero SQL y recibir autorizaciones separadas para metadata QA y producción.
-
-Informes vigentes:
+Informes de historial y reparación:
 
 - [SUPABASE_MIGRATION_HISTORY_RECONCILIATION_20260722.md](SUPABASE_MIGRATION_HISTORY_RECONCILIATION_20260722.md)
 - [SUPABASE_MIGRATION_MANIFEST_20260722.md](SUPABASE_MIGRATION_MANIFEST_20260722.md)

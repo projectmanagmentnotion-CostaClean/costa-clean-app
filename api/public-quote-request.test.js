@@ -8,6 +8,7 @@ const saved = {
   key: process.env.SUPABASE_SERVICE_ROLE_KEY,
   viteUrl: process.env.VITE_SUPABASE_URL,
   intakeEnabled: process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED,
+  vercelEnv: process.env.VERCEL_ENV,
   fetch: globalThis.fetch,
 }
 const syntheticSubmissionId = '22222222-2222-4222-8222-222222222222'
@@ -71,6 +72,7 @@ function createResponse() {
 }
 
 function setupEnvironment() {
+  process.env.VERCEL_ENV = 'test'
   process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED = 'true'
   process.env.COSTA_PUBLIC_WEB_INTAKE_SECRET = secret
   process.env.SUPABASE_URL = 'https://wfxnwfcdjainpojhbdri.supabase.co'
@@ -89,11 +91,55 @@ afterEach(() => {
   else process.env.VITE_SUPABASE_URL = saved.viteUrl
   if (saved.intakeEnabled === undefined) delete process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED
   else process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED = saved.intakeEnabled
+  if (saved.vercelEnv === undefined) delete process.env.VERCEL_ENV
+  else process.env.VERCEL_ENV = saved.vercelEnv
   globalThis.fetch = saved.fetch
   vi.restoreAllMocks()
 })
 
 describe('CRM Production public intake boundary', () => {
+  it('uses the transactional RPC in Production and returns only a public reference', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'production'
+    const calls = []
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      calls.push({ url: String(url), options })
+      return Response.json({
+        ok: true,
+        publicReference: syntheticSubmissionId,
+        matchedExistingLead: true,
+        pricing: { version: 'synthetic-v1' },
+      })
+    })
+    const request = signedRequest()
+    const response = createResponse()
+    await handler({ method: 'POST', headers: {}, body: request.body, socket: { remoteAddress: 'synthetic-transactional' } }, response)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.body).toEqual({
+      ok: true,
+      message: 'Solicitud recibida. Prepararemos tu presupuesto y lo revisaremos antes de responder.',
+      publicReference: syntheticSubmissionId,
+      matchedExistingLead: true,
+      pricing: { version: 'synthetic-v1' },
+    })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].url).toContain('/rest/v1/rpc/submit_public_quote_request_transactional')
+    expect(JSON.parse(calls[0].options.body)).toMatchObject({ p_submission_id: syntheticSubmissionId })
+    expect(calls[0].options.headers.Authorization).toContain('synthetic-service-role-placeholder-for-mocked-test')
+  })
+
+  it('rejects invalid transactional submission identifiers before any Supabase call', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'production'
+    globalThis.fetch = vi.fn()
+    const request = signedRequest()
+    const response = createResponse()
+    await handler({ method: 'POST', headers: {}, body: { ...request.body, submissionId: 'not-a-uuid' } }, response)
+    expect(response.statusCode).toBe(400)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
   it('fails closed before contacting Supabase when the server kill switch is absent or off', async () => {
     const request = signedRequest()
     globalThis.fetch = vi.fn()

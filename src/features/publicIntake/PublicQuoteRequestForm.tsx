@@ -816,7 +816,7 @@ export function PublicQuoteRequestForm() {
                 </article>
                 <article>
                   <span>Referencia</span>
-                  <strong>{submitState.success?.leadDraftId ?? 'Pendiente'}</strong>
+                  <strong>{submitState.success?.publicReference ?? 'Pendiente'}</strong>
                 </article>
                 <article>
                   <span>Siguiente paso</span>

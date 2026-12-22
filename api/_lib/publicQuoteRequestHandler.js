@@ -16,7 +16,7 @@ import {
 import { isProductionSupabaseUrl, PUBLIC_WEB_INTAKE_MAX_BODY_BYTES, verifyPublicWebIntake } from './publicWebIntakeAuth.js'
 
 function getSupabaseServerConfig(mode) {
-  const isWebIntake = mode === 'production-web'
+  const isWebIntake = mode === 'production-web' || mode === 'production-transactional'
   const supabaseUrl = isWebIntake
     ? process.env.SUPABASE_URL
     : process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -35,7 +35,9 @@ function getSupabaseServerConfig(mode) {
 }
 
 export function createPublicQuoteRequestHandler(mode = 'legacy') {
-  const isWebIntake = mode === 'production-web'
+  const isSignedWebIntake = mode === 'production-web'
+  const isTransactionalWebIntake = mode === 'production-transactional'
+  const isWebIntake = isSignedWebIntake || isTransactionalWebIntake
 
   async function supabaseRequest(path, options = {}) {
     const { supabaseUrl, serviceRoleKey } = getSupabaseServerConfig(mode)
@@ -51,7 +53,12 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
 
     const text = await response.text()
     const payload = text ? JSON.parse(text) : null
-    if (!response.ok) throw new Error(`Supabase REST ${response.status}: ${text || response.statusText}`)
+    if (!response.ok) {
+      const error = new Error(`Supabase REST ${response.status}`)
+      error.code = payload?.code
+      error.databaseMessage = payload?.message
+      throw error
+    }
     return payload
   }
 
@@ -71,6 +78,13 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
       body: JSON.stringify(row),
     })
     return Array.isArray(result) ? result[0] : result
+  }
+
+  async function submitTransactionalIntake(submissionId, request) {
+    return supabaseRequest('rpc/submit_public_quote_request_transactional', {
+      method: 'POST',
+      body: JSON.stringify({ p_submission_id: submissionId, p_request: request }),
+    })
   }
 
   async function findExistingLead(input, normalizedPhone) {
@@ -166,7 +180,7 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
       let clientKey
       let submissionId
 
-      if (isWebIntake) {
+      if (isSignedWebIntake) {
         const contentLength = Number(req.headers['content-length'] || 0)
         if (contentLength > PUBLIC_WEB_INTAKE_MAX_BODY_BYTES || Buffer.byteLength(JSON.stringify(rawBody), 'utf8') > PUBLIC_WEB_INTAKE_MAX_BODY_BYTES) {
           return res.status(413).json({ error: 'Solicitud demasiado grande.' })
@@ -183,6 +197,22 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
         }
         clientKey = signedRequest.clientKey
         submissionId = signedRequest.submissionId
+      } else if (isTransactionalWebIntake) {
+        const contentLength = Number(req.headers['content-length'] || 0)
+        if (contentLength > PUBLIC_WEB_INTAKE_MAX_BODY_BYTES || Buffer.byteLength(JSON.stringify(rawBody), 'utf8') > PUBLIC_WEB_INTAKE_MAX_BODY_BYTES) {
+          return res.status(413).json({ error: 'Solicitud demasiado grande.' })
+        }
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawBody.submissionId || '')) {
+          return res.status(400).json({ error: 'Solicitud no válida.' })
+        }
+        if (!isProductionSupabaseUrl(process.env.SUPABASE_URL || '') || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+          return res.status(503).json({ error: 'El servicio de captación no está configurado.' })
+        }
+        if (rawBody.source !== 'public_quote_form' || rawBody.normalizedInput?.consentQuoteProcessing !== true || rawBody.consents?.privacyNoticeAccepted !== true) {
+          return res.status(400).json({ error: 'La solicitud contiene campos incompletos.' })
+        }
+        clientKey = getClientIp(req)
+        submissionId = rawBody.submissionId
       } else {
         clientKey = getClientIp(req)
       }
@@ -225,17 +255,47 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
         return res.status(400).json({ error: 'La solicitud contiene campos incompletos.', fieldErrors: validationErrors })
       }
 
-      if (isWebIntake) {
+      if (isSignedWebIntake) {
         const existingSubmission = await findSubmissionByIdempotencyKey(submissionId)
         if (existingSubmission) return respondForExistingSubmission(res, existingSubmission)
       }
-      if (await hasRecentDuplicateSubmission(normalizedInput)) {
+      if (!isTransactionalWebIntake && await hasRecentDuplicateSubmission(normalizedInput)) {
         return res.status(429).json({
           error: 'Ya hemos recibido una solicitud reciente con estos datos. Espera unos minutos antes de reenviarla.',
         })
       }
 
       const pricing = calculatePricing(normalizedInput)
+      if (isTransactionalWebIntake) {
+        const leadCandidate = buildLeadPayload(normalizedInput, normalizedPhone, submissionId, pricing, null, 'public_quote_form')
+        const communicationDrafts = buildCommunicationDraftPlaceholders(normalizedInput, pricing)
+        const quoteDraftSeed = buildQuoteDraftSeed(normalizedInput, pricing)
+        const transactionResult = await submitTransactionalIntake(submissionId, {
+          normalizedInput,
+          rawPayload: rawBody,
+          consents: rawBody.consents || {},
+          sourceFieldMap: nativeQuoteRequestFieldMap,
+          pricingBreakdown: pricing,
+          normalizedPhone,
+          serviceType: leadCandidate.service_type,
+          propertyType: leadCandidate.property_type,
+          leadNotes: leadCandidate.notes,
+          quoteDraftSeed,
+          communicationDrafts,
+        })
+        const result = Array.isArray(transactionResult) ? transactionResult[0] : transactionResult
+        if (!result?.ok || typeof result.publicReference !== 'string') {
+          throw new Error('Public quote RPC returned an invalid response.')
+        }
+        return res.status(200).json({
+          ok: true,
+          message: 'Solicitud recibida. Prepararemos tu presupuesto y lo revisaremos antes de responder.',
+          publicReference: result.publicReference,
+          matchedExistingLead: result.matchedExistingLead === true,
+          pricing: result.pricing || pricing,
+        })
+      }
+
       const submissionRow = {
         source: 'public_quote_form',
         status: 'reviewing',
@@ -246,7 +306,7 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
         pricing_breakdown: pricing,
       }
       let intakeSubmission
-      if (isWebIntake) {
+      if (isSignedWebIntake) {
         const claim = await claimIntakeSubmission(submissionId, submissionRow)
         if (!claim.claimed) return respondForExistingSubmission(res, claim.submission)
         intakeSubmission = claim.submission
@@ -290,6 +350,21 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
         pricing,
       })
     } catch (error) {
+      if (isTransactionalWebIntake && error?.code === '23505'
+        && error?.databaseMessage === 'public_quote_recent_duplicate') {
+        return res.status(429).json({
+          error: 'Ya hemos recibido una solicitud reciente con estos datos. Espera unos minutos antes de reenviarla.',
+        })
+      }
+      if (isTransactionalWebIntake && error?.databaseMessage === 'public_quote_idempotency_payload_mismatch') {
+        return res.status(409).json({ error: 'La solicitud pendiente ha cambiado. Vuelve a enviarla para generar una nueva referencia.' })
+      }
+      if (isTransactionalWebIntake && error?.databaseMessage === 'public_quote_identity_match_conflict') {
+        return res.status(409).json({ error: 'No se pudo asociar la solicitud automáticamente. El equipo la revisará antes de continuar.' })
+      }
+      if (isTransactionalWebIntake && error?.code === '40001') {
+        return res.status(409).json({ error: 'La solicitud está pendiente de revisión. No la envíes de nuevo.' })
+      }
       return res.status(500).json({ error: isWebIntake ? 'No se pudo procesar la solicitud.' : error instanceof Error ? error.message : 'No se pudo procesar la solicitud.' })
     }
   }

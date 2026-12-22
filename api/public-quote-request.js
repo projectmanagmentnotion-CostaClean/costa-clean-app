@@ -2,6 +2,7 @@ import { createPublicQuoteRequestHandler } from './_lib/publicQuoteRequestHandle
 
 const legacyHandler = createPublicQuoteRequestHandler('legacy')
 const productionWebHandler = createPublicQuoteRequestHandler('production-web')
+const productionTransactionalHandler = createPublicQuoteRequestHandler('production-transactional')
 const productionWebHeaders = [
   'x-costa-environment',
   'x-costa-submission-id',
@@ -11,6 +12,10 @@ const productionWebHeaders = [
 ]
 
 export default function handler(req, res) {
+  if (process.env.VERCEL_ENV === 'production') {
+    return productionTransactionalHandler(req, res)
+  }
+
   const headers = req?.headers || {}
   const isProductionWebRequest = productionWebHeaders.some((name) => headers[name] !== undefined)
   return (isProductionWebRequest ? productionWebHandler : legacyHandler)(req, res)

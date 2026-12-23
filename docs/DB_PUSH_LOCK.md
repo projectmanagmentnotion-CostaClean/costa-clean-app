@@ -23,10 +23,11 @@ El lock se mantiene porque:
 La excepción autorizada cubrió la aplicación individual de estos artefactos en CostaClean QA `kpvvydthlxupjjqqdpxy`; no levanta el lock ni autoriza `db push`, `migration repair`, escritura del historial, otras migraciones ni Production.
 
 - `20261222100000_preserve_existing_lead_customer_type_on_intake_match.sql`, SHA-256 `BECAE32DEF509495FF53B4C16B8448438A8ADEEE40A774EF6BA82BF8D4B567A1`: aplicada individualmente y verificada en QA.
-- `20261222110000_public_quote_request_transactional_audit.sql`, SHA-256 autorizado inicialmente `1E03F6FA01C5DDF83DBCC6988753A9DD93C694340A10F8992243947EB20690BB`: su transacción falló al reclamar el nombre de índice histórico `public_quote_intake_audit_submission_idx` y revirtió sin registrar la versión ni crear la tabla/RPC candidatas. El índice histórico sigue intacto.
-- Variante local corregida de la segunda migración: SHA-256 `B6365B0E5386629821AD9BEF2CAF9F36B0DF62C61480F9146DE4526192685344`; solo cambia el nombre del índice nuevo y añade un postcheck. No está aplicada y requiere autorización específica de ese hash antes de ejecutarla.
+- `20261222110000_public_quote_request_transactional_audit.sql`, SHA-256 inicialmente autorizado `1E03F6FA01C5DDF83DBCC6988753A9DD93C694340A10F8992243947EB20690BB`: su transacción falló al reclamar el nombre de índice histórico `public_quote_intake_audit_submission_idx` y revirtió sin registrar la versión ni crear la tabla/RPC candidatas. El índice histórico no se modificó.
+- Variante corregida de esa migración, SHA-256 `B6365B0E5386629821AD9BEF2CAF9F36B0DF62C61480F9146DE4526192685344`: autorizada posteriormente de forma expresa y aplicada individualmente en QA como versión `20261222110000`. El cambio de nombre del índice evita la colisión y el postcheck valida que el índice nuevo sea válido y pertenezca a la nueva tabla.
+- El preflight CLI aislado confirmó una sola migración local pendiente y cero versiones remotas sin marcador local. `supabase migration up --linked --yes` aplicó solo la versión aprobada. Postchecks confirmaron ambas versiones, tabla/RPC, grants, RLS forzado, trigger append-only, política interna e índices; el índice histórico permanece intacto.
 
-Una consulta de solo lectura posterior confirmó: versión 1 registrada; versión 2 ausente; tabla de auditoría candidata ausente; índice histórico presente; nombre corregido libre.
+La excepción puntual quedó consumida. `DB_PUSH_LOCK` continúa activo: no autoriza `db push`, `migration repair`, escritura manual de historial, migraciones adicionales ni Production.
 
 ## Operaciones prohibidas mientras el lock esté activo
 

@@ -15,8 +15,18 @@ El lock se mantiene porque:
 - la historia remota legacy no está reconciliada contra una lista completa de migraciones materialmente aplicadas;
 - dos archivos históricos comparten el prefijo `20260721` y la baseline QA-only sigue en `supabase/migrations`;
 - no existe una ejecución revisada de `supabase migration list`/plan CLI que certifique cero SQL inesperado después de la reconciliación;
-- las migraciones candidatas nuevas `20261222100000` y `20261222110000` no se han aplicado en un proyecto remoto;
+- las migraciones candidatas `20261222100000` y `20261222110000` no forman parte de un plan de `db push`; la aplicación QA de la versión `20261222100000` se realizó únicamente bajo excepción puntual, y la aplicación QA de `20261222110000` quedó pendiente tras una reversión transaccional;
 - una restauración de backup no sustituye una prueba de upgrade desde el estado remoto actual ni una prueba de rollback de esas candidatas.
+
+## Excepción puntual de QA — 2026-12-23
+
+La excepción autorizada cubrió la aplicación individual de estos artefactos en CostaClean QA `kpvvydthlxupjjqqdpxy`; no levanta el lock ni autoriza `db push`, `migration repair`, escritura del historial, otras migraciones ni Production.
+
+- `20261222100000_preserve_existing_lead_customer_type_on_intake_match.sql`, SHA-256 `BECAE32DEF509495FF53B4C16B8448438A8ADEEE40A774EF6BA82BF8D4B567A1`: aplicada individualmente y verificada en QA.
+- `20261222110000_public_quote_request_transactional_audit.sql`, SHA-256 autorizado inicialmente `1E03F6FA01C5DDF83DBCC6988753A9DD93C694340A10F8992243947EB20690BB`: su transacción falló al reclamar el nombre de índice histórico `public_quote_intake_audit_submission_idx` y revirtió sin registrar la versión ni crear la tabla/RPC candidatas. El índice histórico sigue intacto.
+- Variante local corregida de la segunda migración: SHA-256 `B6365B0E5386629821AD9BEF2CAF9F36B0DF62C61480F9146DE4526192685344`; solo cambia el nombre del índice nuevo y añade un postcheck. No está aplicada y requiere autorización específica de ese hash antes de ejecutarla.
+
+Una consulta de solo lectura posterior confirmó: versión 1 registrada; versión 2 ausente; tabla de auditoría candidata ausente; índice histórico presente; nombre corregido libre.
 
 ## Operaciones prohibidas mientras el lock esté activo
 

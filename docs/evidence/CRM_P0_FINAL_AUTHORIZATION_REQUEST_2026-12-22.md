@@ -118,3 +118,11 @@ La revisión técnica independiente completa fue `NOT READY`, no el visto bueno 
 - Se configuró y verificó también en el proyecto Vercel QA `costa-clean-app-qa-v1` el guard `if [ "$VERCEL_ENV" = "production" ]; then exit 0; else exit 1; fi`. Así el proyecto QA omite builds Production y permite los demás entornos. No se cambiaron dominios ni se creó deployment.
 - El proyecto Vercel QA no tiene conexión Git. Vercel rechazó crear la variable branch-specific porque el proyecto no está conectado a un repositorio. El inventario devuelve 13 deployments previos; no se guardó una clave de servicio Preview global ni se desplegó el candidato. La pestaña de Settings → Git quedó preparada para que el titular conecte `projectmanagmentnotion-CostaClean/costa-clean-app` si decide autorizar esa integración.
 - Las pruebas finales del commit local continúan en 30/30 pruebas focalizadas, lint y build. El expediente no declara certificación funcional navegador→RPC: sigue pendiente la migración 2 y un deployment Preview aislado.
+
+## Despliegue directo Vercel QA preparado — 2026-12-23
+
+- La rama candidata no requiere conexión Git para usar el CLI de Vercel. El worktree quedó vinculado localmente, solo con `.vercel/project.json`, al proyecto QA exacto `prj_KcET0Ik0k3YzVxpkeXnVuisza1QY`. `vercel whoami --scope projectmanagmentnotion-costacleans-projects` confirmó una sesión CLI válida mediante ejecución autorizada de red.
+- `vercel deploy --help` confirma que se puede seleccionar `--environment preview`, pasar `--build-env` para el path Vite y `--env` para variables runtime. Todavía no se inició deployment ni se pasó ningún secreto por argumentos.
+- El proyecto QA tiene 13 deployments anteriores y cero estados `BUILDING`, `QUEUED` o `INITIALIZING` en el preflight. Una variable Preview añadida ahora no afecta esos deployments ya construidos; una variable privilegiada debe permanecer temporal y retirarse después del deployment QA autorizado.
+- Vercel CLI creó `.env.local` con OIDC de Vercel. No se leyó su contenido, se verificó que `.env.local` y `.vercel/` están ignorados por Git, y las plantillas `.env.example` y `.env.qa.example` siguen bajo seguimiento. No se guardó ni expuso la clave Supabase QA.
+- La conexión GitHub del proyecto QA sigue sin configurarse. No es necesaria para un despliegue directo mediante CLI. No se hizo push ni merge.

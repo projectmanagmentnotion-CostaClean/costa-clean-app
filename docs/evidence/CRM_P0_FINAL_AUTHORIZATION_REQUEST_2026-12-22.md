@@ -110,3 +110,11 @@ La revisión técnica independiente completa fue `NOT READY`, no el visto bueno 
 - Crear el commit local del candidato revisado. La prueba funcional navegador→RPC sigue pendiente mientras falte el RPC de la migración 2.
 - Ejecutar la matriz integral QA, limpiar los fixtures sintéticos y retirar cualquier flag/secreto/deployment temporal al final.
 - El objetivo permanece `INCOMPLETO`. Production no se modificó; no hay merge ni publicación Production.
+
+## Continuación de cierre — 2026-12-23 (verificación adicional)
+
+- El commit local `ab55f5faa58c2945be990f24850825e5ed4aaf77` existe en `codex/crm-p0-product-candidate`; el worktree está limpio. Se usó una excepción del sandbox para escribir el índice Git del worktree y guardar el commit. No se hizo push ni merge.
+- El hash corregido de la migración 2 sigue siendo `B6365B0E5386629821AD9BEF2CAF9F36B0DF62C61480F9146DE4526192685344`. Una consulta de solo lectura volvió a confirmar en QA: migración 1 presente, migración 2 ausente, tabla de auditoría candidata ausente, índice histórico intacto y nombre corregido libre. El lock de `db push` permanece activo.
+- Se configuró y verificó también en el proyecto Vercel QA `costa-clean-app-qa-v1` el guard `if [ "$VERCEL_ENV" = "production" ]; then exit 0; else exit 1; fi`. Así el proyecto QA omite builds Production y permite los demás entornos. No se cambiaron dominios ni se creó deployment.
+- El proyecto Vercel QA no tiene conexión Git. Vercel rechazó crear la variable branch-specific porque el proyecto no está conectado a un repositorio. El inventario devuelve 13 deployments previos; no se guardó una clave de servicio Preview global ni se desplegó el candidato. La pestaña de Settings → Git quedó preparada para que el titular conecte `projectmanagmentnotion-CostaClean/costa-clean-app` si decide autorizar esa integración.
+- Las pruebas finales del commit local continúan en 30/30 pruebas focalizadas, lint y build. El expediente no declara certificación funcional navegador→RPC: sigue pendiente la migración 2 y un deployment Preview aislado.

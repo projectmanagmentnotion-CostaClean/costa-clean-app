@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { isProductionSupabaseUrl, verifyPublicWebIntake } from './publicWebIntakeAuth.js'
+import { isProductionSupabaseUrl, isQaPublicIntakeSupabaseUrl, verifyPublicWebIntake } from './publicWebIntakeAuth.js'
 
 function signedFixture(overrides = {}) {
   const secret = 'synthetic-test-secret-with-more-than-32-bytes'
@@ -41,5 +41,14 @@ describe('signed public web intake', () => {
     expect(isProductionSupabaseUrl('https://wfxnwfcdjainpojhbdri.supabase.co')).toBe(true)
     expect(isProductionSupabaseUrl('https://kpvvydthlxupjjqqdpxy.supabase.co')).toBe(false)
     expect(isProductionSupabaseUrl('https://wfxnwfcdjainpojhbdri.supabase.co.evil.example')).toBe(false)
+  })
+
+  it('allows only the exact QA Supabase origin', () => {
+    expect(isQaPublicIntakeSupabaseUrl('https://kpvvydthlxupjjqqdpxy.supabase.co')).toBe(true)
+    expect(isQaPublicIntakeSupabaseUrl('https://wfxnwfcdjainpojhbdri.supabase.co')).toBe(false)
+    expect(isQaPublicIntakeSupabaseUrl('https://kpvvydthlxupjjqqdpxy.supabase.co.evil.example')).toBe(false)
+    expect(isQaPublicIntakeSupabaseUrl('https://kpvvydthlxupjjqqdpxy.supabase.co/path')).toBe(false)
+    expect(isQaPublicIntakeSupabaseUrl('https://kpvvydthlxupjjqqdpxy.supabase.co?redirect=example')).toBe(false)
+    expect(isQaPublicIntakeSupabaseUrl('https://user@kpvvydthlxupjjqqdpxy.supabase.co')).toBe(false)
   })
 })

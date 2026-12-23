@@ -46,7 +46,7 @@ CREATE TABLE public.public_quote_intake_audit_events (
   occurred_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX public_quote_intake_audit_submission_idx
+CREATE INDEX public_quote_intake_audit_events_submission_idx
   ON public.public_quote_intake_audit_events (submission_id, occurred_at);
 CREATE UNIQUE INDEX public_quote_intake_audit_single_accept_idx
   ON public.public_quote_intake_audit_events (submission_id)
@@ -341,6 +341,16 @@ BEGIN
       AND NOT t.tgisinternal
   ) THEN
     RAISE EXCEPTION 'public quote audit append-only trigger is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_index i
+    WHERE i.indexrelid = 'public.public_quote_intake_audit_events_submission_idx'::regclass
+      AND i.indrelid = 'public.public_quote_intake_audit_events'::regclass
+      AND i.indisvalid
+      AND i.indisready
+  ) THEN
+    RAISE EXCEPTION 'public quote audit submission index is missing or invalid';
   END IF;
 
   IF NOT EXISTS (

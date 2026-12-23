@@ -80,12 +80,24 @@ function getErrorMessage(value: unknown): string {
   return 'No se pudo enviar la solicitud de presupuesto.'
 }
 
+export function resolvePublicQuoteRequestApiPath(configuredPath?: string): string {
+  if (
+    !configuredPath ||
+    !/^\/api\/[a-z0-9/_-]+$/i.test(configuredPath) ||
+    configuredPath.includes('..')
+  ) {
+    return '/api/public-quote-request'
+  }
+
+  return configuredPath
+}
+
 export async function submitPublicQuoteRequest(
   normalizedInput: QuoteRequestNormalizedInput,
   protection: PublicQuoteRequestProtectionInput,
 ): Promise<PublicQuoteRequestSuccess> {
   const submissionId = getPendingSubmissionId()
-  const response = await fetch('/api/public-quote-request', {
+  const response = await fetch(resolvePublicQuoteRequestApiPath(import.meta.env.VITE_PUBLIC_QUOTE_REQUEST_API_PATH), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

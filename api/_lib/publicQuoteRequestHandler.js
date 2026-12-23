@@ -13,16 +13,27 @@ import {
   registerIpAttempt,
   validateSubmissionTiming,
 } from './requestProtection.js'
-import { isProductionSupabaseUrl, PUBLIC_WEB_INTAKE_MAX_BODY_BYTES, verifyPublicWebIntake } from './publicWebIntakeAuth.js'
+import {
+  isProductionSupabaseUrl,
+  isQaPublicIntakeSupabaseUrl,
+  PUBLIC_WEB_INTAKE_MAX_BODY_BYTES,
+  verifyPublicWebIntake,
+} from './publicWebIntakeAuth.js'
 
 function getSupabaseServerConfig(mode) {
-  const isWebIntake = mode === 'production-web' || mode === 'production-transactional'
+  const isQaTransactionalIntake = mode === 'qa-transactional'
+  const isWebIntake = mode === 'production-web' || mode === 'production-transactional' || isQaTransactionalIntake
   const supabaseUrl = isWebIntake
     ? process.env.SUPABASE_URL
     : process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const serviceRoleKey = isQaTransactionalIntake
+    ? process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY
+    : process.env.SUPABASE_SERVICE_ROLE_KEY
 
-  if (isWebIntake && (!isProductionSupabaseUrl(supabaseUrl || '') || !serviceRoleKey)) {
+  const isAllowedIntakeTarget = isQaTransactionalIntake
+    ? isQaPublicIntakeSupabaseUrl(supabaseUrl || '')
+    : isProductionSupabaseUrl(supabaseUrl || '')
+  if (isWebIntake && (!isAllowedIntakeTarget || !serviceRoleKey)) {
     throw new Error('El destino productivo de captación no está configurado.')
   }
   if (!supabaseUrl || !serviceRoleKey) {
@@ -36,7 +47,8 @@ function getSupabaseServerConfig(mode) {
 
 export function createPublicQuoteRequestHandler(mode = 'legacy') {
   const isSignedWebIntake = mode === 'production-web'
-  const isTransactionalWebIntake = mode === 'production-transactional'
+  const isQaTransactionalIntake = mode === 'qa-transactional'
+  const isTransactionalWebIntake = mode === 'production-transactional' || isQaTransactionalIntake
   const isWebIntake = isSignedWebIntake || isTransactionalWebIntake
 
   async function supabaseRequest(path, options = {}) {
@@ -171,7 +183,13 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
     }
 
     // The Web-only kill switch runs before body parsing, Supabase config or network access.
-    if (isWebIntake && process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED !== 'true') {
+    if (isWebIntake && !isQaTransactionalIntake && process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED !== 'true') {
+      return res.status(503).json({ error: 'El servicio de captación no está disponible.' })
+    }
+    if (isQaTransactionalIntake && (
+      process.env.VERCEL_ENV !== 'preview' ||
+      process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED !== 'true'
+    )) {
       return res.status(503).json({ error: 'El servicio de captación no está disponible.' })
     }
 
@@ -205,7 +223,13 @@ export function createPublicQuoteRequestHandler(mode = 'legacy') {
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawBody.submissionId || '')) {
           return res.status(400).json({ error: 'Solicitud no válida.' })
         }
-        if (!isProductionSupabaseUrl(process.env.SUPABASE_URL || '') || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        const isAllowedIntakeTarget = isQaTransactionalIntake
+          ? isQaPublicIntakeSupabaseUrl(process.env.SUPABASE_URL || '')
+          : isProductionSupabaseUrl(process.env.SUPABASE_URL || '')
+        const serviceRoleKey = isQaTransactionalIntake
+          ? process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY
+          : process.env.SUPABASE_SERVICE_ROLE_KEY
+        if (!isAllowedIntakeTarget || !serviceRoleKey) {
           return res.status(503).json({ error: 'El servicio de captación no está configurado.' })
         }
         if (rawBody.source !== 'public_quote_form' || rawBody.normalizedInput?.consentQuoteProcessing !== true || rawBody.consents?.privacyNoticeAccepted !== true) {

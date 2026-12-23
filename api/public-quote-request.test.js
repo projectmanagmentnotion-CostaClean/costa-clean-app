@@ -1,14 +1,18 @@
 import { createHash, createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import handler from './public-quote-request.js'
+import qaHandler from './public-quote-request-qa.js'
 
 const saved = {
   secret: process.env.COSTA_PUBLIC_WEB_INTAKE_SECRET,
   url: process.env.SUPABASE_URL,
   key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  qaKey: process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY,
   viteUrl: process.env.VITE_SUPABASE_URL,
   intakeEnabled: process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED,
+  intakeQaEnabled: process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED,
   vercelEnv: process.env.VERCEL_ENV,
+  vercelGitCommitRef: process.env.VERCEL_GIT_COMMIT_REF,
   fetch: globalThis.fetch,
 }
 const syntheticSubmissionId = '22222222-2222-4222-8222-222222222222'
@@ -77,6 +81,7 @@ function setupEnvironment() {
   process.env.COSTA_PUBLIC_WEB_INTAKE_SECRET = secret
   process.env.SUPABASE_URL = 'https://wfxnwfcdjainpojhbdri.supabase.co'
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'synthetic-service-role-placeholder-for-mocked-test'
+  process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY = 'synthetic-qa-service-role-placeholder-for-mocked-test'
   delete process.env.VITE_SUPABASE_URL
 }
 
@@ -87,12 +92,18 @@ afterEach(() => {
   else process.env.SUPABASE_URL = saved.url
   if (saved.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY
   else process.env.SUPABASE_SERVICE_ROLE_KEY = saved.key
+  if (saved.qaKey === undefined) delete process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY
+  else process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY = saved.qaKey
   if (saved.viteUrl === undefined) delete process.env.VITE_SUPABASE_URL
   else process.env.VITE_SUPABASE_URL = saved.viteUrl
   if (saved.intakeEnabled === undefined) delete process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED
   else process.env.COSTA_PUBLIC_WEB_INTAKE_ENABLED = saved.intakeEnabled
+  if (saved.intakeQaEnabled === undefined) delete process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED
+  else process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED = saved.intakeQaEnabled
   if (saved.vercelEnv === undefined) delete process.env.VERCEL_ENV
   else process.env.VERCEL_ENV = saved.vercelEnv
+  if (saved.vercelGitCommitRef === undefined) delete process.env.VERCEL_GIT_COMMIT_REF
+  else process.env.VERCEL_GIT_COMMIT_REF = saved.vercelGitCommitRef
   globalThis.fetch = saved.fetch
   vi.restoreAllMocks()
 })
@@ -127,6 +138,111 @@ describe('CRM Production public intake boundary', () => {
     expect(calls[0].url).toContain('/rest/v1/rpc/submit_public_quote_request_transactional')
     expect(JSON.parse(calls[0].options.body)).toMatchObject({ p_submission_id: syntheticSubmissionId })
     expect(calls[0].options.headers.Authorization).toContain('synthetic-service-role-placeholder-for-mocked-test')
+  })
+
+  it('does not fall back to the inherited server key when the dedicated QA key is missing', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'preview'
+    process.env.VERCEL_GIT_COMMIT_REF = 'codex/crm-p0-product-candidate'
+    process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED = 'true'
+    process.env.SUPABASE_URL = 'https://kpvvydthlxupjjqqdpxy.supabase.co'
+    delete process.env.COSTA_PUBLIC_WEB_INTAKE_QA_SERVICE_ROLE_KEY
+    globalThis.fetch = vi.fn()
+
+    const request = signedRequest()
+    const response = createResponse()
+    await qaHandler({ method: 'POST', headers: {}, body: request.body }, response)
+
+    expect(response.statusCode).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('uses the same transactional RPC in Preview only with the explicit QA flag and exact QA target', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'preview'
+    process.env.VERCEL_GIT_COMMIT_REF = 'codex/crm-p0-product-candidate'
+    process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED = 'true'
+    process.env.SUPABASE_URL = 'https://kpvvydthlxupjjqqdpxy.supabase.co'
+    const calls = []
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      calls.push({ url: String(url), options })
+      return Response.json({ ok: true, publicReference: syntheticSubmissionId, matchedExistingLead: false })
+    })
+
+    const request = signedRequest()
+    const response = createResponse()
+    await qaHandler({ method: 'POST', headers: {}, body: request.body, socket: { remoteAddress: 'synthetic-qa-preview' } }, response)
+
+    expect(response.statusCode).toBe(200)
+    expect(response.body).toMatchObject({ ok: true, publicReference: syntheticSubmissionId })
+    expect(JSON.stringify(response.body)).not.toContain('synthetic-service-role-placeholder-for-mocked-test')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].url).toBe('https://kpvvydthlxupjjqqdpxy.supabase.co/rest/v1/rpc/submit_public_quote_request_transactional')
+    expect(calls[0].options.headers.Authorization).toContain('synthetic-qa-service-role-placeholder-for-mocked-test')
+    expect(calls[0].options.headers.Authorization).not.toContain('synthetic-service-role-placeholder-for-mocked-test')
+  })
+
+  it('fails closed on the candidate Preview branch when the explicit QA flag is absent', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'preview'
+    process.env.VERCEL_GIT_COMMIT_REF = 'codex/crm-p0-product-candidate'
+    process.env.SUPABASE_URL = 'https://kpvvydthlxupjjqqdpxy.supabase.co'
+    delete process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED
+    globalThis.fetch = vi.fn()
+
+    const request = signedRequest()
+    const response = createResponse()
+    await qaHandler({ method: 'POST', headers: {}, body: request.body }, response)
+
+    expect(response.statusCode).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('does not let the QA Preview flag redirect Production to QA', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'production'
+    process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED = 'true'
+    process.env.SUPABASE_URL = 'https://kpvvydthlxupjjqqdpxy.supabase.co'
+    globalThis.fetch = vi.fn()
+
+    const request = signedRequest()
+    const response = createResponse()
+    await handler({ method: 'POST', headers: {}, body: request.body }, response)
+
+    expect(response.statusCode).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('fails closed before any request if the QA Preview flag points at Production', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'preview'
+    process.env.VERCEL_GIT_COMMIT_REF = 'codex/crm-p0-product-candidate'
+    process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED = 'true'
+    process.env.SUPABASE_URL = 'https://wfxnwfcdjainpojhbdri.supabase.co'
+    globalThis.fetch = vi.fn()
+
+    const request = signedRequest()
+    const response = createResponse()
+    await qaHandler({ method: 'POST', headers: {}, body: request.body }, response)
+
+    expect(response.statusCode).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('rejects the QA flag on any other Preview branch', async () => {
+    setupEnvironment()
+    process.env.VERCEL_ENV = 'preview'
+    process.env.VERCEL_GIT_COMMIT_REF = 'codex/unrelated-preview'
+    process.env.COSTA_PUBLIC_WEB_INTAKE_QA_ENABLED = 'true'
+    process.env.SUPABASE_URL = 'https://kpvvydthlxupjjqqdpxy.supabase.co'
+    globalThis.fetch = vi.fn()
+
+    const request = signedRequest()
+    const response = createResponse()
+    await qaHandler({ method: 'POST', headers: {}, body: request.body }, response)
+
+    expect(response.statusCode).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it('rejects invalid transactional submission identifiers before any Supabase call', async () => {

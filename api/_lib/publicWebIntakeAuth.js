@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 export const PUBLIC_WEB_INTAKE_MAX_BODY_BYTES = 50_000
 export const PUBLIC_WEB_INTAKE_REPLAY_WINDOW_SECONDS = 300
+export const QA_PUBLIC_INTAKE_SUPABASE_URL = 'https://kpvvydthlxupjjqqdpxy.supabase.co'
 
 export function verifyPublicWebIntake(body, secret, headers, nowSeconds = Math.floor(Date.now() / 1000)) {
   if (!secret || secret.length < 32) return { ok: false, status: 503 }
@@ -25,5 +26,12 @@ export function isProductionSupabaseUrl(value) {
   try {
     const url = new URL(value)
     return url.origin === 'https://wfxnwfcdjainpojhbdri.supabase.co' && url.pathname === '/' && !url.search && !url.hash
+  } catch { return false }
+}
+
+export function isQaPublicIntakeSupabaseUrl(value) {
+  try {
+    const url = new URL(value)
+    return url.origin === QA_PUBLIC_INTAKE_SUPABASE_URL && url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password
   } catch { return false }
 }

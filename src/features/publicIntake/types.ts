@@ -3,6 +3,10 @@ export type PublicIntakeSource = 'public_quote_form' | 'public_quote_request' | 
 export type PreferredQuoteChannel = 'email' | 'whatsapp' | 'phone' | 'both' | 'unknown'
 export type CustomerType = 'particular' | 'empresa'
 
+export interface PublicQuoteRequestConsents {
+  privacyNoticeAccepted: boolean
+}
+
 export interface QuoteRequestNormalizedInput {
   customerType?: CustomerType | null
   submittedAt: string | null

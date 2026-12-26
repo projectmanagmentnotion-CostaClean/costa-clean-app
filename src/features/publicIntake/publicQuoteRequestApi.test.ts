@@ -36,11 +36,12 @@ describe('public quote request API path', () => {
     await expect(submitPublicQuoteRequest(normalizedInput, {
       startedAt: new Date().toISOString(),
       website: '',
-    })).rejects.toThrow('expected test rejection')
+    }, { privacyNoticeAccepted: true })).rejects.toThrow('expected test rejection')
 
     const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
     expect(JSON.parse(String(requestInit?.body))).toMatchObject({
       normalizedInput: { customerType: 'empresa' },
+      consents: { privacyNoticeAccepted: true },
     })
   })
 })

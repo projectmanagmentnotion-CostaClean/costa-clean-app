@@ -14,7 +14,8 @@ type StepId =
   | 'review'
   | 'success'
 
-type ErrorMap = Partial<Record<keyof QuoteRequestNormalizedInput, string>>
+type ErrorField = keyof QuoteRequestNormalizedInput | 'privacyNoticeAccepted'
+type ErrorMap = Partial<Record<ErrorField, string>>
 
 interface StepConfig {
   id: StepId
@@ -124,7 +125,7 @@ function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }
 
-function validateStep(stepId: StepId, form: QuoteRequestNormalizedInput): ErrorMap {
+function validateStep(stepId: StepId, form: QuoteRequestNormalizedInput, privacyNoticeAccepted: boolean): ErrorMap {
   const errors: ErrorMap = {}
 
   if (stepId === 'contact') {
@@ -157,21 +158,25 @@ function validateStep(stepId: StepId, form: QuoteRequestNormalizedInput): ErrorM
     if (!form.consentQuoteProcessing) {
       errors.consentQuoteProcessing = 'Necesitamos tu autorizacion para preparar el presupuesto.'
     }
+
+    if (!privacyNoticeAccepted) {
+      errors.privacyNoticeAccepted = 'Indica que has leido la Politica de privacidad.'
+    }
   }
 
   return errors
 }
 
-function getStepFieldKeys(stepId: StepId): Array<keyof QuoteRequestNormalizedInput> {
+function getStepFieldKeys(stepId: StepId): ErrorField[] {
   if (stepId === 'contact') return ['customerType', 'fullName', 'phone', 'email']
   if (stepId === 'service') return ['serviceNeedLabel', 'serviceFrequencyLabel']
   if (stepId === 'property') return ['propertyType', 'sqmBand', 'rooms', 'bathrooms', 'hasOutdoorAreas', 'hasPets']
   if (stepId === 'schedule') return ['requestedServiceDate', 'preferredTimeSlot', 'city', 'postalCode', 'urgencyLabel']
   if (stepId === 'details') {
-    return ['scopeNotes', 'previousCleaningIssues', 'preferredQuoteChannel', 'consentQuoteProcessing']
+    return ['scopeNotes', 'previousCleaningIssues', 'preferredQuoteChannel', 'consentQuoteProcessing', 'privacyNoticeAccepted']
   }
   if (stepId === 'review') {
-    return ['preferredQuoteChannel', 'consentQuoteProcessing']
+    return ['preferredQuoteChannel', 'consentQuoteProcessing', 'privacyNoticeAccepted']
   }
   return []
 }
@@ -197,6 +202,7 @@ function FieldError({ message }: { message?: string }) {
 
 export function PublicQuoteRequestForm() {
   const [form, setForm] = useState<QuoteRequestNormalizedInput>(initialForm)
+  const [privacyNoticeAccepted, setPrivacyNoticeAccepted] = useState(false)
   const [startedAt] = useState(() => new Date().toISOString())
   const [website, setWebsite] = useState('')
   const [currentStepIndex, setCurrentStepIndex] = useState(0)
@@ -235,7 +241,7 @@ export function PublicQuoteRequestForm() {
   }
 
   function validateAndShowStep(stepId: StepId): boolean {
-    const nextErrors = validateStep(stepId, form)
+    const nextErrors = validateStep(stepId, form, privacyNoticeAccepted)
     setErrors((current) => ({ ...current, ...nextErrors }))
     return !hasStepErrors(stepId, nextErrors)
   }
@@ -272,7 +278,7 @@ export function PublicQuoteRequestForm() {
 
     const allErrors = validationStepIds.reduce<ErrorMap>((accumulator, stepId) => ({
       ...accumulator,
-      ...validateStep(stepId, form),
+      ...validateStep(stepId, form, privacyNoticeAccepted),
     }), {})
 
     setErrors(allErrors)
@@ -294,7 +300,7 @@ export function PublicQuoteRequestForm() {
       const result = await submitPublicQuoteRequest(submissionInput, {
         startedAt,
         website,
-      })
+      }, { privacyNoticeAccepted })
       setForm(submissionInput)
       setSubmitState({ isSubmitting: false, error: null, success: result })
       setCurrentStepIndex(stepIndexById.success)
@@ -352,9 +358,10 @@ export function PublicQuoteRequestForm() {
         { label: 'Problemas anteriores', value: getReviewValue(form.previousCleaningIssues) },
         { label: 'Canal preferido', value: form.preferredQuoteChannel === 'unknown' ? 'Pendiente' : form.preferredQuoteChannel },
         { label: 'Autorizacion', value: form.consentQuoteProcessing ? 'Confirmada' : 'Pendiente' },
+        { label: 'Lectura de privacidad', value: privacyNoticeAccepted ? 'Confirmada' : 'Pendiente' },
       ],
     },
-  ]), [form])
+  ]), [form, privacyNoticeAccepted])
 
   const contextItems: FullscreenStepFlowContextItem[] = [
     { label: 'Canal', value: form.preferredQuoteChannel === 'unknown' ? 'Por definir' : form.preferredQuoteChannel },
@@ -394,7 +401,7 @@ export function PublicQuoteRequestForm() {
       return 'pending'
     }
 
-    const stepErrors = validateStep(step.id, form)
+    const stepErrors = validateStep(step.id, form, privacyNoticeAccepted)
     const isComplete = index < currentStepIndex || submitState.success !== null
 
     if (index === currentStepIndex) {
@@ -796,6 +803,22 @@ export function PublicQuoteRequestForm() {
                 </span>
               </label>
               <FieldError message={errors.consentQuoteProcessing} />
+              <p className="cc-public-intake-privacy-summary">
+                <a href="https://www.costacleanbcn.com/politica-de-privacidad" target="_blank" rel="noreferrer">Política de privacidad</a>
+              </p>
+              <label className={errors.privacyNoticeAccepted ? 'cc-public-intake-consent has-error' : 'cc-public-intake-consent'}>
+                <input
+                  type="checkbox"
+                  checked={privacyNoticeAccepted}
+                  onChange={(event) => {
+                    setPrivacyNoticeAccepted(event.target.checked)
+                    setErrors((current) => ({ ...current, privacyNoticeAccepted: undefined }))
+                  }}
+                  aria-invalid={Boolean(errors.privacyNoticeAccepted)}
+                />
+                <span>He leído la Política de privacidad.</span>
+              </label>
+              <FieldError message={errors.privacyNoticeAccepted} />
             </div>
           ) : null}
 

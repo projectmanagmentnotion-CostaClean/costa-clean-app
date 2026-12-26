@@ -1,5 +1,6 @@
 import type {
   PublicQuotePricingBreakdown,
+  PublicQuoteRequestConsents,
   PublicQuoteRequestProtectionInput,
   QuoteRequestNormalizedInput,
 } from './types'
@@ -95,6 +96,7 @@ export function resolvePublicQuoteRequestApiPath(configuredPath?: string): strin
 export async function submitPublicQuoteRequest(
   normalizedInput: QuoteRequestNormalizedInput,
   protection: PublicQuoteRequestProtectionInput,
+  consents: PublicQuoteRequestConsents,
 ): Promise<PublicQuoteRequestSuccess> {
   const submissionId = getPendingSubmissionId()
   const response = await fetch(resolvePublicQuoteRequestApiPath(import.meta.env.VITE_PUBLIC_QUOTE_REQUEST_API_PATH), {
@@ -106,6 +108,7 @@ export async function submitPublicQuoteRequest(
       source: 'public_quote_form',
       submissionId,
       normalizedInput,
+      consents,
       startedAt: protection.startedAt,
       website: protection.website,
     }),

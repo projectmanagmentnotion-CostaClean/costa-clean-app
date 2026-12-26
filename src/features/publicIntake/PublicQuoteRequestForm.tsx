@@ -3,7 +3,7 @@ import { FullscreenStepFlow, type FullscreenStepFlowContextItem } from '../../co
 import { DSSmartLocationFields } from '../../design-system/components'
 import type { StepFlowStatus } from '../stepflow'
 import { submitPublicQuoteRequest, type PublicQuoteRequestSuccess } from './publicQuoteRequestApi'
-import type { PreferredQuoteChannel, QuoteRequestNormalizedInput } from './types'
+import type { CustomerType, PreferredQuoteChannel, QuoteRequestNormalizedInput } from './types'
 
 type StepId =
   | 'contact'
@@ -80,6 +80,7 @@ const stepIndexById = Object.fromEntries(steps.map((step, index) => [step.id, in
 
 const initialForm: QuoteRequestNormalizedInput = {
   submittedAt: null,
+  customerType: null,
   fullName: '',
   phone: '',
   email: null,
@@ -109,6 +110,11 @@ const channelOptions: Array<{ value: PreferredQuoteChannel; label: string }> = [
   { value: 'phone', label: 'Llamada' },
 ]
 
+const customerTypeOptions: Array<{ value: CustomerType; label: string }> = [
+  { value: 'particular', label: 'Particular' },
+  { value: 'empresa', label: 'Empresa' },
+]
+
 function cleanText(value: string): string | null {
   const trimmed = value.replace(/\s+/g, ' ').trim()
   return trimmed.length > 0 ? trimmed : null
@@ -122,6 +128,7 @@ function validateStep(stepId: StepId, form: QuoteRequestNormalizedInput): ErrorM
   const errors: ErrorMap = {}
 
   if (stepId === 'contact') {
+    if (!form.customerType) errors.customerType = 'Selecciona Particular o Empresa.'
     if (!form.fullName.trim()) errors.fullName = 'Indica tu nombre completo.'
     if (!form.phone.trim()) errors.phone = 'Indica un telefono con prefijo.'
     if (form.email && !isValidEmail(form.email)) errors.email = 'Revisa el formato del correo.'
@@ -156,7 +163,7 @@ function validateStep(stepId: StepId, form: QuoteRequestNormalizedInput): ErrorM
 }
 
 function getStepFieldKeys(stepId: StepId): Array<keyof QuoteRequestNormalizedInput> {
-  if (stepId === 'contact') return ['fullName', 'phone', 'email']
+  if (stepId === 'contact') return ['customerType', 'fullName', 'phone', 'email']
   if (stepId === 'service') return ['serviceNeedLabel', 'serviceFrequencyLabel']
   if (stepId === 'property') return ['propertyType', 'sqmBand', 'rooms', 'bathrooms', 'hasOutdoorAreas', 'hasPets']
   if (stepId === 'schedule') return ['requestedServiceDate', 'preferredTimeSlot', 'city', 'postalCode', 'urgencyLabel']
@@ -304,6 +311,7 @@ export function PublicQuoteRequestForm() {
     {
       title: 'Contacto',
       items: [
+        { label: 'Tipo de cliente', value: form.customerType === 'empresa' ? 'Empresa' : form.customerType === 'particular' ? 'Particular' : 'Pendiente' },
         { label: 'Nombre', value: getReviewValue(form.fullName, 'Pendiente') },
         { label: 'Telefono', value: getReviewValue(form.phone, 'Pendiente') },
         { label: 'Correo', value: getReviewValue(form.email) },
@@ -511,6 +519,24 @@ export function PublicQuoteRequestForm() {
 
           {currentStep.id === 'contact' ? (
             <div className="cc-public-intake-fields">
+              <fieldset className={errors.customerType ? 'cc-public-intake-fieldset has-error' : 'cc-public-intake-fieldset'} aria-invalid={Boolean(errors.customerType)}>
+                <legend>Tipo de cliente *</legend>
+                <div className="cc-public-intake-choice-group">
+                  {customerTypeOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={form.customerType === option.value ? 'cc-public-intake-choice is-selected' : 'cc-public-intake-choice'}
+                      aria-pressed={form.customerType === option.value}
+                      onClick={() => setField('customerType', option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <FieldError message={errors.customerType} />
+              </fieldset>
+
               <label className={errors.fullName ? 'cc-public-intake-field has-error' : 'cc-public-intake-field'}>
                 <span>Nombre completo *</span>
                 <input

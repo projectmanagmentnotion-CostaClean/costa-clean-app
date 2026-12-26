@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { resolvePublicQuoteRequestApiPath } from './publicQuoteRequestApi'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolvePublicQuoteRequestApiPath, submitPublicQuoteRequest } from './publicQuoteRequestApi'
+import type { QuoteRequestNormalizedInput } from './types'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('public quote request API path', () => {
   it('uses the product endpoint by default', () => {
@@ -18,5 +23,24 @@ describe('public quote request API path', () => {
     '/api/public-quote-request#fragment',
   ])('falls back to the product endpoint for unsafe path %s', (path) => {
     expect(resolvePublicQuoteRequestApiPath(path)).toBe('/api/public-quote-request')
+  })
+
+  it('sends the selected customer type in the normalized request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'expected test rejection' }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } },
+    ))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const normalizedInput = { customerType: 'empresa' } as QuoteRequestNormalizedInput
+    await expect(submitPublicQuoteRequest(normalizedInput, {
+      startedAt: new Date().toISOString(),
+      website: '',
+    })).rejects.toThrow('expected test rejection')
+
+    const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
+    expect(JSON.parse(String(requestInit?.body))).toMatchObject({
+      normalizedInput: { customerType: 'empresa' },
+    })
   })
 })

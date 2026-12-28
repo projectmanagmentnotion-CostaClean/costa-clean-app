@@ -1,0 +1,34 @@
+# V1 closeout and Windows CI
+
+Fase: candidate stabilization and release preparation
+Estado: borrador local; no compartir sin anonimizar.
+
+## Contexto
+
+Se consolidó una candidata local para el cierre V1. La publicación y las mutaciones remotas permanecieron fuera del alcance. El repositorio contiene una prueba launcher de Windows que valida rutas temporales.
+
+## Problema y causa
+
+La suite completa requiere aislar TEMP/TMP/TMPDIR y desactivar telemetría/avisos de Supabase CLI para no intentar escribir fuera del worktree. El primer run controlado mostró fallos ambientales del launcher y del CLI; con el mismo conjunto de variables declarado en CI, la suite pasó. La revisión de bundles confirmó que los A4 de factura y presupuesto incluían identidad fiscal/dirección estáticas, y que la factura incluía además datos bancarios.
+
+## Solución
+
+Se introdujo una ruta de servidor con configuración no pública, token Supabase validado y autorización por lectura RLS de membresía interna activa. Se retiraron los datos del emisor del bundle y se conectaron las vistas, impresiones, PDFs y paquetes de cierre a la ruta. El endpoint falla cerrado, usa solo anon key con el token del usuario y no cambia esquema ni políticas. También se retiraron metadatos EXIF del arte público preservando píxeles/dimensiones.
+
+## Evidencia anonimizada
+
+Lint y build pasan. Vitest: 183 archivos, 1.000 tests aprobados y 4 omitidos. Pruebas API: 6/6. El escaneo del bundle no halló archivos con patrones NIF/IBAN. El entorno de Preview aún no está configurado ni desplegado, así que las pruebas del endpoint son locales/sintéticas y la certificación visual/de red sigue pendiente.
+
+## Aplicabilidad y riesgos
+
+En Windows CI, aislar variables temporales cuando una prueba valida rutas o ejecuta procesos hijo; impedir que herramientas intenten escribir configuración bajo un perfil de usuario fuera del workspace. Para activos públicos, revisar metadatos además del contenido compilado. Los datos del emisor solo deben configurarse en un Preview de rama controlada después de verificar permisos y contenido; la revisión del bundle no es una auditoría legal completa.
+
+## Propuesta al estándar
+
+Considerar una recomendación de QA: separar fallos funcionales de fallos de harness, fijar un TEMP local seguro y declarar variables de telemetría/actualización de herramientas en CI. No se propone cambio automático al framework maestro.
+
+## Revisión y decisión
+
+Pendiente de revisión independiente. No se creó PR al repositorio de framework ni se publicó ningún cambio.
+
+Commit local de remediación: `38ba17ccd4142bb288ed813886e5ee529903bec4`.

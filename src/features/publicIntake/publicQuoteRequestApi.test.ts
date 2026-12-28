@@ -25,23 +25,26 @@ describe('public quote request API path', () => {
     expect(resolvePublicQuoteRequestApiPath(path)).toBe('/api/public-quote-request')
   })
 
-  it('sends the selected customer type in the normalized request', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ error: 'expected test rejection' }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } },
-    ))
-    vi.stubGlobal('fetch', fetchMock)
+  it.each(['particular', 'empresa'] as const)(
+    'sends the selected customer type (%s) in the normalized request',
+    async (customerType) => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(
+        JSON.stringify({ error: 'expected test rejection' }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } },
+      ))
+      vi.stubGlobal('fetch', fetchMock)
 
-    const normalizedInput = { customerType: 'empresa' } as QuoteRequestNormalizedInput
-    await expect(submitPublicQuoteRequest(normalizedInput, {
-      startedAt: new Date().toISOString(),
-      website: '',
-    }, { privacyNoticeAccepted: true })).rejects.toThrow('expected test rejection')
+      const normalizedInput = { customerType } as QuoteRequestNormalizedInput
+      await expect(submitPublicQuoteRequest(normalizedInput, {
+        startedAt: new Date().toISOString(),
+        website: '',
+      }, { privacyNoticeAccepted: true })).rejects.toThrow('expected test rejection')
 
-    const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
-    expect(JSON.parse(String(requestInit?.body))).toMatchObject({
-      normalizedInput: { customerType: 'empresa' },
-      consents: { privacyNoticeAccepted: true },
-    })
-  })
+      const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined
+      expect(JSON.parse(String(requestInit?.body))).toMatchObject({
+        normalizedInput: { customerType },
+        consents: { privacyNoticeAccepted: true },
+      })
+    },
+  )
 })

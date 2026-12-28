@@ -3,6 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { InvoiceDocumentA4 } from './InvoiceDocumentA4'
 import type { InvoiceListItem } from './types'
 
+const issuerProfile = {
+  legalName: 'Synthetic QA Issuer',
+  taxId: 'SYNTH-0001',
+  addressLines: ['1 Synthetic Street', '00000 QA City'],
+  paymentMethodLabel: 'Transferencia de prueba',
+  bankAccount: 'ES00 0000 0000 0000 0000 0000',
+}
+
 function createInvoice(overrides: Partial<InvoiceListItem> = {}): InvoiceListItem {
   return {
     id: 'invoice-1',
@@ -41,6 +49,7 @@ describe('InvoiceDocumentA4', () => {
   it('renders NIF/CIF from the fiscal snapshot with an explicit label', () => {
     const html = renderToStaticMarkup(
       <InvoiceDocumentA4
+        issuerProfile={issuerProfile}
         invoice={createInvoice({
           pricing_metadata: {
             client_fiscal_snapshot: {
@@ -61,6 +70,7 @@ describe('InvoiceDocumentA4', () => {
   it('renders the client name from snapshot.name when fiscal_name is absent', () => {
     const html = renderToStaticMarkup(
       <InvoiceDocumentA4
+        issuerProfile={issuerProfile}
         invoice={createInvoice({
           pricing_metadata: {
             client_fiscal_snapshot: {
@@ -79,7 +89,7 @@ describe('InvoiceDocumentA4', () => {
 
   it('renders the fiscal invoice number in the document title', () => {
     const html = renderToStaticMarkup(
-      <InvoiceDocumentA4 invoice={createInvoice({ invoice_number: '2026-069' })} />,
+      <InvoiceDocumentA4 invoice={createInvoice({ invoice_number: '2026-069' })} issuerProfile={issuerProfile} />,
     )
 
     expect(html).toContain('<h1>FACTURA 2026-069</h1>')
@@ -87,7 +97,7 @@ describe('InvoiceDocumentA4', () => {
 
   it('marks PDF rendering explicitly so responsive screen rules cannot redefine the A4 layout', () => {
     const html = renderToStaticMarkup(
-      <InvoiceDocumentA4 invoice={createInvoice()} variant="embedded" renderMode="pdf" />,
+      <InvoiceDocumentA4 invoice={createInvoice()} issuerProfile={issuerProfile} variant="embedded" renderMode="pdf" />,
     )
 
     expect(html).toContain('cc-invoice-a4--embedded cc-invoice-a4--pdf')
@@ -96,6 +106,7 @@ describe('InvoiceDocumentA4', () => {
   it('exposes semantic PDF boundaries for the invoice exporter', () => {
     const html = renderToStaticMarkup(
       <InvoiceDocumentA4
+        issuerProfile={issuerProfile}
         invoice={createInvoice({
           lines: [
             {

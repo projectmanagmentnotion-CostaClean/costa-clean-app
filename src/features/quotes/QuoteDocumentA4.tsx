@@ -11,9 +11,11 @@ import {
 } from './quoteCommercialPresentation'
 import { buildQuoteScopeLabel } from './quoteScope'
 import { brandAssets } from '../../v3/brand/brandAssets'
+import type { IssuerProfile } from '../documents/issuerProfile'
 
 interface QuoteDocumentA4Props {
   quote: QuoteListItem
+  issuerProfile: IssuerProfile
   clients: ClientListItem[]
   properties: PropertyListItem[]
   variant?: 'document' | 'embedded' | 'print'
@@ -175,6 +177,7 @@ function buildProposalReference(quote: QuoteListItem): string {
 
 export function QuoteDocumentA4({
   quote,
+  issuerProfile,
   clients,
   properties,
   variant = 'document',
@@ -238,10 +241,9 @@ export function QuoteDocumentA4({
       <section className="cc-invoice-a4__parties">
         <div className="cc-invoice-a4__panel">
           <span className="cc-invoice-a4__label">Emisor</span>
-          <strong>VILMA TIBISAY GARCIA JIMENEZ</strong>
-          <p>NIF: 60356434H</p>
-          <p>C/Raval 35, 2-2</p>
-          <p>08370 Barcelona</p>
+          <strong>{issuerProfile.legalName}</strong>
+          <p>NIF: {issuerProfile.taxId}</p>
+          {issuerProfile.addressLines.map((line) => <p key={line}>{line}</p>)}
         </div>
 
         <div className="cc-invoice-a4__panel">

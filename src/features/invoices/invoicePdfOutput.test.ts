@@ -9,6 +9,14 @@ import {
   openInvoiceDocumentOutput,
 } from './invoicePdfOutput'
 
+const issuerProfile = {
+  legalName: 'Synthetic QA Issuer',
+  taxId: 'SYNTH-0001',
+  addressLines: ['1 Synthetic Street', '00000 QA City'],
+  paymentMethodLabel: 'Transferencia de prueba',
+  bankAccount: 'ES00 0000 0000 0000 0000 0000',
+}
+
 vi.mock('./invoiceDomPdfExport', () => ({
   renderInvoiceDocumentPdf: vi.fn(async (invoice: InvoiceListItem) => new Blob([
     `%PDF-1.4\n${invoice.invoice_number}\n${invoice.client_name}\n/Type /Page\n%%EOF`,
@@ -54,7 +62,7 @@ afterEach(() => {
 
 describe('invoice pdf output', () => {
   it('builds a real PDF blob for the invoice document', async () => {
-    const blob = await buildInvoicePdfBlob(createInvoice())
+    const blob = await buildInvoicePdfBlob(createInvoice(), issuerProfile)
     const bytes = new Uint8Array(await blob.arrayBuffer())
     const text = new TextDecoder().decode(bytes)
 
@@ -71,7 +79,7 @@ describe('invoice pdf output', () => {
       invoice_number: '2026-069',
       client_name: 'COSTA DEL MARESME HOSPITALITY MNG, S.L / Centro',
     })
-    const file = await buildInvoicePdfFile(invoice)
+    const file = await buildInvoicePdfFile(invoice, issuerProfile)
 
     expect(buildInvoicePdfFileName(invoice)).toBe('2026-069 - COSTA DEL MARESME HOSPITALITY MNG, S.L Centro - Factura CostaClean.pdf')
     expect(file.name).toBe(buildInvoicePdfFileName(invoice))
@@ -124,7 +132,7 @@ describe('invoice pdf output', () => {
       revokeObjectURL,
     })
 
-    const result = await downloadInvoicePdf(invoice)
+    const result = await downloadInvoicePdf(invoice, issuerProfile)
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(result).toBe('downloaded')
@@ -161,7 +169,7 @@ describe('invoice pdf output', () => {
       revokeObjectURL: vi.fn(),
     })
 
-    const sharedResult = await downloadInvoicePdf(invoice)
+    const sharedResult = await downloadInvoicePdf(invoice, issuerProfile)
 
     expect(sharedResult).toBe('shared')
     expect(share).toHaveBeenCalledOnce()
@@ -176,6 +184,6 @@ describe('invoice pdf output', () => {
 
     share.mockRejectedValueOnce(new DOMException('The request was aborted.', 'AbortError'))
 
-    await expect(openInvoiceDocumentOutput(invoice, 'pdf')).resolves.toBe('cancelled')
+    await expect(openInvoiceDocumentOutput(invoice, 'pdf', issuerProfile)).resolves.toBe('cancelled')
   })
 })

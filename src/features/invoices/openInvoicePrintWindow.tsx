@@ -2,6 +2,7 @@
 import { InvoiceDocumentA4 } from './InvoiceDocumentA4'
 import { invoicePrintStyles } from './invoicePrintStyles'
 import type { InvoiceListItem } from './types'
+import type { IssuerProfile } from '../documents/issuerProfile'
 import {
   buildBrandedDocumentTitle,
   buildCustomerDocumentFileStem,
@@ -33,6 +34,7 @@ export function getInvoiceDocumentFileStem(invoice: InvoiceListItem): string {
 
 export function buildInvoicePrintDocumentHtml(
   invoice: InvoiceListItem,
+  issuerProfile: IssuerProfile,
   intent: InvoiceOutputIntent = 'print',
   options?: {
     logoSrc?: string
@@ -40,7 +42,7 @@ export function buildInvoicePrintDocumentHtml(
 ) {
   const documentTitle = getInvoiceDocumentTitle(invoice)
   const markup = renderToStaticMarkup(
-    <InvoiceDocumentA4 invoice={invoice} variant="print" logoSrc={options?.logoSrc} />,
+    <InvoiceDocumentA4 invoice={invoice} issuerProfile={issuerProfile} variant="print" logoSrc={options?.logoSrc} />,
   )
 
   return `<!doctype html>
@@ -69,6 +71,7 @@ export function buildInvoicePrintDocumentHtml(
 
 export function openInvoicePrintWindow(
   invoice: InvoiceListItem,
+  issuerProfile: IssuerProfile,
   intent: InvoiceOutputIntent = 'print',
 ): boolean {
   const printWindow = window.open('', '_blank', 'width=1100,height=1400')
@@ -77,7 +80,7 @@ export function openInvoicePrintWindow(
     return false
   }
 
-  const html = buildInvoicePrintDocumentHtml(invoice, intent)
+  const html = buildInvoicePrintDocumentHtml(invoice, issuerProfile, intent)
 
   printWindow.document.open()
   printWindow.document.write(html)

@@ -10,6 +10,7 @@ import { DocumentThumbnail } from '../documents/DocumentThumbnail'
 import { QuoteDocumentA4 } from './QuoteDocumentA4'
 import { useQuoteDocumentLines } from './useQuoteDocumentLines'
 import { formatQuoteCustomerFacingTotal } from './quoteCommercialPresentation'
+import { useIssuerProfile } from '../documents/useIssuerProfile'
 
 interface QuoteDocumentPreviewProps {
   quote: QuoteListItem | null
@@ -63,6 +64,7 @@ function QuoteDocumentPreviewContent({
     isLoadingLines,
     linesError,
   } = useQuoteDocumentLines(quote)
+  const issuer = useIssuerProfile()
 
   return (
     <section className="data-section cc-doc-preview-panel cc-doc-preview-panel--quote">
@@ -84,16 +86,17 @@ function QuoteDocumentPreviewContent({
 
       <div className="cc-doc-preview-panel__viewport">
         <DocumentThumbnail>
-          {isLoadingLines ? (
+          {isLoadingLines || issuer.isLoading ? (
             <DSLoadingState
-              title="Cargando lineas de presupuesto"
-              description="Preparando la vista previa con los conceptos reales."
+              title="Preparando el presupuesto"
+              description="Cargando los conceptos y la configuración segura del emisor."
             />
-          ) : linesError ? (
-            <DSErrorState title="No se pudieron cargar las lineas" description={linesError} />
+          ) : linesError || issuer.error || !issuer.profile ? (
+            <DSErrorState title="No se pudo preparar el presupuesto" description={linesError ?? issuer.error ?? 'Falta la configuración segura del emisor.'} />
           ) : (
             <QuoteDocumentA4
               quote={hydratedQuote}
+              issuerProfile={issuer.profile}
               clients={clients}
               properties={properties}
               variant="embedded"

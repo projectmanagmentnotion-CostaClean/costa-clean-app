@@ -14,6 +14,7 @@ import { DocumentScreenFrame } from '../documents/DocumentScreenFrame'
 import { useQuoteDocumentLines } from './useQuoteDocumentLines'
 import { openQuoteDocumentOutput } from '../documents/documentOutputRuntime'
 import { useToast } from '../../shared/toasts/useToast'
+import { useIssuerProfile } from '../documents/useIssuerProfile'
 
 interface QuoteDocumentScreenProps {
   quote: QuoteListItem
@@ -42,16 +43,17 @@ export function QuoteDocumentScreen({
     isLoadingLines,
     linesError,
   } = useQuoteDocumentLines(quote)
+  const issuer = useIssuerProfile()
   const documentTitle = useMemo(() => getQuoteDocumentTitle(hydratedQuote, clients), [hydratedQuote, clients])
 
   function handlePrint() {
-    if (!isLoadingLines && !linesError) {
+    if (!isLoadingLines && !linesError && !issuer.isLoading && !issuer.error && issuer.profile) {
       setPendingOutputIntent('print')
     }
   }
 
   function handleSavePdf() {
-    if (!isLoadingLines && !linesError) {
+    if (!isLoadingLines && !linesError && !issuer.isLoading && !issuer.error && issuer.profile) {
       setPendingOutputIntent('pdf')
     }
   }
@@ -59,7 +61,8 @@ export function QuoteDocumentScreen({
   async function handleConfirmOpenWindow() {
     if (!pendingOutputIntent) return
 
-    const didOpen = await openQuoteDocumentOutput(hydratedQuote, clients, properties, pendingOutputIntent)
+    if (!issuer.profile) return
+    const didOpen = await openQuoteDocumentOutput(hydratedQuote, clients, properties, issuer.profile, pendingOutputIntent)
     if (didOpen === false) {
       toast.error(
         'No se pudo abrir la ventana',
@@ -91,18 +94,19 @@ export function QuoteDocumentScreen({
         onShare={handleShare}
         onPrint={handlePrint}
         onSavePdf={handleSavePdf}
-        isOutputDisabled={isLoadingLines || Boolean(linesError)}
+        isOutputDisabled={isLoadingLines || Boolean(linesError) || issuer.isLoading || Boolean(issuer.error)}
       >
-        {isLoadingLines ? (
+        {isLoadingLines || issuer.isLoading ? (
           <DSLoadingState
-            title="Cargando lineas de presupuesto"
-            description="Preparando la vista previa con los conceptos reales."
+            title="Preparando el presupuesto"
+            description="Cargando los conceptos y la configuración segura del emisor."
           />
-        ) : linesError ? (
-          <DSErrorState title="No se pudieron cargar las lineas" description={linesError} />
+        ) : linesError || issuer.error || !issuer.profile ? (
+          <DSErrorState title="No se pudo preparar el presupuesto" description={linesError ?? issuer.error ?? 'Falta la configuración segura del emisor.'} />
         ) : (
           <QuoteDocumentA4
             quote={hydratedQuote}
+            issuerProfile={issuer.profile}
             clients={clients}
             properties={properties}
             variant="embedded"

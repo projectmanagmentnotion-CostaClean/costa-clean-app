@@ -2,6 +2,8 @@ import { getInvoiceFiscalDisplayData } from '../clients/clientFiscalData'
 import type { InvoiceListItem } from './types'
 import { deliverPdfFile, isIosStandaloneApp, type PdfDownloadResult } from '../documents/documentFileDelivery'
 import { renderInvoiceDocumentPdf } from './invoiceDomPdfExport'
+import type { IssuerProfile } from '../documents/issuerProfile'
+import { getIssuerProfileForCurrentUser } from '../documents/issuerProfile'
 
 export type InvoiceDocumentOutputIntent = 'print' | 'pdf'
 export type InvoiceDocumentOutputResult = PdfDownloadResult | 'printed'
@@ -40,12 +42,12 @@ export function buildInvoicePdfFileName(invoice: InvoiceListItem): string {
   return `${baseName || 'Factura CostaClean'}.pdf`
 }
 
-export async function buildInvoicePdfBlob(invoice: InvoiceListItem): Promise<Blob> {
-  return renderInvoiceDocumentPdf(invoice)
+export async function buildInvoicePdfBlob(invoice: InvoiceListItem, issuerProfile?: IssuerProfile): Promise<Blob> {
+  return renderInvoiceDocumentPdf(invoice, issuerProfile ?? await getIssuerProfileForCurrentUser())
 }
 
-export async function buildInvoicePdfFile(invoice: InvoiceListItem): Promise<File> {
-  const blob = await buildInvoicePdfBlob(invoice)
+export async function buildInvoicePdfFile(invoice: InvoiceListItem, issuerProfile?: IssuerProfile): Promise<File> {
+  const blob = await buildInvoicePdfBlob(invoice, issuerProfile)
   const fileName = buildInvoicePdfFileName(invoice)
 
   if (typeof File !== 'undefined') {
@@ -107,13 +109,13 @@ async function printPdfBlob(blob: Blob): Promise<'printed'> {
   })
 }
 
-export async function downloadInvoicePdf(invoice: InvoiceListItem): Promise<PdfDownloadResult> {
-  const file = await buildInvoicePdfFile(invoice)
+export async function downloadInvoicePdf(invoice: InvoiceListItem, issuerProfile?: IssuerProfile): Promise<PdfDownloadResult> {
+  const file = await buildInvoicePdfFile(invoice, issuerProfile)
   return deliverPdfFile(file, file.name)
 }
 
-export async function printInvoicePdf(invoice: InvoiceListItem): Promise<InvoiceDocumentOutputResult> {
-  const file = await buildInvoicePdfFile(invoice)
+export async function printInvoicePdf(invoice: InvoiceListItem, issuerProfile?: IssuerProfile): Promise<InvoiceDocumentOutputResult> {
+  const file = await buildInvoicePdfFile(invoice, issuerProfile)
 
   if (isIosStandaloneApp()) {
     return await deliverPdfFile(file, file.name)
@@ -125,10 +127,11 @@ export async function printInvoicePdf(invoice: InvoiceListItem): Promise<Invoice
 export async function openInvoiceDocumentOutput(
   invoice: InvoiceListItem,
   intent: InvoiceDocumentOutputIntent = 'print',
+  issuerProfile?: IssuerProfile,
 ): Promise<InvoiceDocumentOutputResult> {
   if (intent === 'pdf') {
-    return downloadInvoicePdf(invoice)
+    return downloadInvoicePdf(invoice, issuerProfile)
   }
 
-  return printInvoicePdf(invoice)
+  return printInvoicePdf(invoice, issuerProfile)
 }

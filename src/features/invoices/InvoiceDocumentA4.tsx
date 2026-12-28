@@ -5,9 +5,11 @@ import { getInvoiceFiscalDisplayData } from '../clients/clientFiscalData'
 import { normalizeLineConcept, simplifyLineConcept } from '../quotes/lineConcepts'
 import type { InvoiceLineItem, InvoiceListItem } from './types'
 import { brandAssets } from '../../v3/brand/brandAssets'
+import type { IssuerProfile } from '../documents/issuerProfile'
 
 interface InvoiceDocumentA4Props {
   invoice: InvoiceListItem
+  issuerProfile: IssuerProfile
   variant?: 'document' | 'embedded' | 'print'
   renderMode?: 'screen' | 'pdf'
   logoSrc?: string
@@ -149,6 +151,7 @@ function formatQuantity(line: DocumentLine): string {
 
 export function InvoiceDocumentA4({
   invoice,
+  issuerProfile,
   variant = 'document',
   renderMode = 'screen',
   logoSrc = brandAssets.logoPrimary.src,
@@ -201,10 +204,9 @@ export function InvoiceDocumentA4({
       <section className="cc-invoice-a4__parties" data-pdf-block="parties">
         <div className="cc-invoice-a4__panel">
           <span className="cc-invoice-a4__label">Emisor</span>
-          <strong>VILMA TIBISAY GARCIA JIMENEZ</strong>
-          <p>NIF: 60356434H</p>
-          <p>C/Raval 35, 2-2</p>
-          <p>08370 Barcelona</p>
+          <strong>{issuerProfile.legalName}</strong>
+          <p>NIF: {issuerProfile.taxId}</p>
+          {issuerProfile.addressLines.map((line) => <p key={line}>{line}</p>)}
         </div>
 
         <div className="cc-invoice-a4__panel">
@@ -258,8 +260,8 @@ export function InvoiceDocumentA4({
         <div className="cc-invoice-a4__notes">
           <div className="cc-invoice-a4__panel cc-invoice-a4__panel--soft" data-pdf-block="payment">
             <span className="cc-invoice-a4__label">Forma de pago</span>
-            <p>Transferencia bancaria</p>
-            <p>IBAN ES32 0049 0183 6124 1084 6130</p>
+            <p>{issuerProfile.paymentMethodLabel}</p>
+            {issuerProfile.bankAccount ? <p>IBAN {issuerProfile.bankAccount}</p> : null}
           </div>
 
           <div className="cc-invoice-a4__panel cc-invoice-a4__panel--soft" data-pdf-block="observations">

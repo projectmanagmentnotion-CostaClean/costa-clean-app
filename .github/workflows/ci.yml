@@ -41,5 +41,8 @@ jobs:
       - name: Unit tests
         run: npm test -- --maxWorkers=2
 
+      - name: Server API tests
+        run: node --test api/_lib/issuerProfileHandler.test.mjs
+
       - name: Build
         run: npm run build

@@ -3,6 +3,7 @@ import { QuoteDocumentA4 } from './QuoteDocumentA4'
 import type { ClientListItem } from '../clients/types'
 import type { PropertyListItem } from '../properties/types'
 import type { QuoteListItem } from './types'
+import type { IssuerProfile } from '../documents/issuerProfile'
 
 const A4_WIDTH_MM = 210
 const A4_HEIGHT_MM = 297
@@ -27,6 +28,7 @@ export async function renderQuoteDocumentPdf(
   quote: QuoteListItem,
   clients: ClientListItem[],
   properties: PropertyListItem[],
+  issuerProfile: IssuerProfile,
 ): Promise<Blob> {
   if (typeof document === 'undefined') {
     throw new Error('La exportacion visual del PDF requiere un navegador.')
@@ -42,6 +44,7 @@ export async function renderQuoteDocumentPdf(
   host.innerHTML = renderToStaticMarkup(
     <QuoteDocumentA4
       quote={quote}
+      issuerProfile={issuerProfile}
       clients={clients}
       properties={properties}
       variant="print"

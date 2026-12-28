@@ -7,6 +7,7 @@ import {
   getInvoicePdfPageHeightMm,
 } from './invoicePdfPagination'
 import type { InvoiceListItem } from './types'
+import type { IssuerProfile } from '../documents/issuerProfile'
 
 const A4_WIDTH_MM = 210
 const A4_HEIGHT_MM = 297
@@ -94,7 +95,7 @@ function measureRenderedDocumentHeight(root: HTMLElement, host: HTMLElement): nu
   ))
 }
 
-export async function renderInvoiceDocumentPdf(invoice: InvoiceListItem): Promise<Blob> {
+export async function renderInvoiceDocumentPdf(invoice: InvoiceListItem, issuerProfile: IssuerProfile): Promise<Blob> {
   if (typeof document === 'undefined') {
     throw new Error('La exportacion visual del PDF requiere un navegador.')
   }
@@ -107,7 +108,7 @@ export async function renderInvoiceDocumentPdf(invoice: InvoiceListItem): Promis
   const host = document.createElement('div')
   host.className = 'cc-invoice-pdf-export-host'
   host.innerHTML = renderToStaticMarkup(
-    <InvoiceDocumentA4 invoice={invoice} variant="print" renderMode="pdf" />,
+    <InvoiceDocumentA4 invoice={invoice} issuerProfile={issuerProfile} variant="print" renderMode="pdf" />,
   )
 
   const documentElement = host.querySelector<HTMLElement>('[data-pdf-document]')

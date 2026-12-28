@@ -4,6 +4,14 @@ import { downloadQuotePdf } from './quotePdfOutput'
 import type { ClientListItem } from '../clients/types'
 import type { QuoteListItem } from './types'
 
+const issuerProfile = {
+  legalName: 'Synthetic QA Issuer',
+  taxId: 'SYNTH-0001',
+  addressLines: ['1 Synthetic Street', '00000 QA City'],
+  paymentMethodLabel: 'Transferencia de prueba',
+  bankAccount: 'ES00 0000 0000 0000 0000 0000',
+}
+
 vi.mock('./quoteDomPdfExport', () => ({
   renderQuoteDocumentPdf: vi.fn(async () => new Blob(['%PDF-1.4\n%%EOF'], { type: 'application/pdf' })),
 }))
@@ -49,7 +57,7 @@ describe('buildQuotePdfFileName', () => {
     })
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
 
-    await expect(downloadQuotePdf(quote, [client], [])).resolves.toBe('downloaded')
+    await expect(downloadQuotePdf(quote, [client], [], issuerProfile)).resolves.toBe('downloaded')
     expect(createObjectURL).toHaveBeenCalledOnce()
     expect(click).toHaveBeenCalledOnce()
     expect(appendChild).toHaveBeenCalledOnce()

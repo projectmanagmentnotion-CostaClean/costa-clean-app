@@ -3,6 +3,8 @@ import type { PropertyListItem } from '../properties/types'
 import { deliverPdfFile } from '../documents/documentFileDelivery'
 import type { QuoteListItem } from './types'
 import { renderQuoteDocumentPdf } from './quoteDomPdfExport'
+import type { IssuerProfile } from '../documents/issuerProfile'
+import { getIssuerProfileForCurrentUser } from '../documents/issuerProfile'
 
 function getClientName(quote: QuoteListItem, clients: ClientListItem[]): string {
   const client = clients.find((item) => item.id === quote.client_id)
@@ -37,16 +39,18 @@ export async function buildQuotePdfBlob(
   quote: QuoteListItem,
   clients: ClientListItem[],
   properties: PropertyListItem[],
+  issuerProfile?: IssuerProfile,
 ): Promise<Blob> {
-  return renderQuoteDocumentPdf(quote, clients, properties)
+  return renderQuoteDocumentPdf(quote, clients, properties, issuerProfile ?? await getIssuerProfileForCurrentUser())
 }
 
 export async function downloadQuotePdf(
   quote: QuoteListItem,
   clients: ClientListItem[],
   properties: PropertyListItem[],
+  issuerProfile?: IssuerProfile,
 ) {
-  const blob = await buildQuotePdfBlob(quote, clients, properties)
+  const blob = await buildQuotePdfBlob(quote, clients, properties, issuerProfile)
   const fileName = buildQuotePdfFileName(quote, clients)
   const file = typeof File !== 'undefined'
     ? new File([blob], fileName, { type: 'application/pdf' })

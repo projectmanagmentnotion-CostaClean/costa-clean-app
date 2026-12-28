@@ -2,6 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openQuotePrintWindow } from './openQuotePrintWindow'
 import type { QuoteListItem } from './types'
 
+const issuerProfile = {
+  legalName: 'Synthetic QA Issuer',
+  taxId: 'SYNTH-0001',
+  addressLines: ['1 Synthetic Street', '00000 QA City'],
+  paymentMethodLabel: 'Transferencia de prueba',
+  bankAccount: 'ES00 0000 0000 0000 0000 0000',
+}
+
 function createQuote(): QuoteListItem {
   return {
     id: 'quote-existing',
@@ -24,7 +32,7 @@ describe('quote print output fallback', () => {
     const alert = vi.fn()
     vi.stubGlobal('window', { open: vi.fn(() => null), alert })
 
-    expect(openQuotePrintWindow(createQuote(), [], [], 'print')).toBe(false)
+    expect(openQuotePrintWindow(createQuote(), [], [], issuerProfile, 'print')).toBe(false)
     expect(alert).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,14 @@ import {
   openInvoicePrintWindow,
 } from './openInvoicePrintWindow'
 
+const issuerProfile = {
+  legalName: 'Synthetic QA Issuer',
+  taxId: 'SYNTH-0001',
+  addressLines: ['1 Synthetic Street', '00000 QA City'],
+  paymentMethodLabel: 'Transferencia de prueba',
+  bankAccount: 'ES00 0000 0000 0000 0000 0000',
+}
+
 function createExistingInvoice(overrides: Partial<InvoiceListItem> = {}): InvoiceListItem {
   return {
     id: 'invoice-existing',
@@ -36,7 +44,7 @@ afterEach(() => {
 
 describe('invoice document output', () => {
   it('builds the correct downloadable document for an existing unpaid invoice without persisted lines', () => {
-    const html = buildInvoicePrintDocumentHtml(createExistingInvoice(), 'pdf')
+    const html = buildInvoicePrintDocumentHtml(createExistingInvoice(), issuerProfile, 'pdf')
 
     expect(html).toContain('2026-049')
     expect(html).toContain('Cliente existente')
@@ -60,7 +68,7 @@ describe('invoice document output', () => {
       })),
     })
 
-    const didOpen = openInvoicePrintWindow(invoice, 'pdf')
+    const didOpen = openInvoicePrintWindow(invoice, issuerProfile, 'pdf')
 
     expect(didOpen).toBe(true)
     expect(documentOpen).toHaveBeenCalledOnce()
@@ -75,7 +83,7 @@ describe('invoice document output', () => {
     const alert = vi.fn()
     vi.stubGlobal('window', { open: vi.fn(() => null), alert })
 
-    expect(openInvoicePrintWindow(createExistingInvoice(), 'pdf')).toBe(false)
+    expect(openInvoicePrintWindow(createExistingInvoice(), issuerProfile, 'pdf')).toBe(false)
     expect(alert).not.toHaveBeenCalled()
   })
 

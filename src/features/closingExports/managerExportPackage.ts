@@ -25,6 +25,7 @@ import {
   getQuoteDocumentFileStem,
 } from '../quotes/openQuotePrintWindow'
 import type { QuoteListItem } from '../quotes/types'
+import { getIssuerProfileForCurrentUser } from '../documents/issuerProfile'
 import {
   buildExportedExpenseSupportStem,
   buildExternalAccountingPackageStem,
@@ -606,6 +607,7 @@ function buildManifest(input: ExportPackageInput, includedFiles: number, missing
 }
 
 export async function downloadManagerExportPackage(input: ExportPackageInput): Promise<ManagerExportPackageResult> {
+  const issuerProfile = await getIssuerProfileForCurrentUser()
   const rootFolder = sanitizePathPart(
     input.folderName || buildExternalAccountingPackageStem(input.label),
   ) || buildExternalAccountingPackageStem(input.label)
@@ -643,7 +645,7 @@ export async function downloadManagerExportPackage(input: ExportPackageInput): P
     input.invoices.map((invoice) => {
       const invoiceRef = invoice.invoice_number ?? 'Sin numero'
       const fileName = `${getInvoiceDocumentFileStem(invoice)}.html`
-      const invoiceHtml = buildInvoicePrintDocumentHtml(invoice, 'pdf', { logoSrc: exportLogoSrc })
+      const invoiceHtml = buildInvoicePrintDocumentHtml(invoice, issuerProfile, 'pdf', { logoSrc: exportLogoSrc })
       entries.push(makeTextEntry(`${rootFolder}/${exportSectionPaths.invoices}/documentos/${fileName}`, invoiceHtml))
       return [
         invoiceRef,
@@ -695,7 +697,7 @@ export async function downloadManagerExportPackage(input: ExportPackageInput): P
     ['Presupuesto', 'Fecha', 'Estado', 'Cliente', 'Propiedad', 'Base imponible', 'IVA', 'Total', 'Documento'],
     input.quotes.map((quote) => {
       const fileName = `${getQuoteDocumentFileStem(quote)}.html`
-      const quoteHtml = buildQuotePrintDocumentHtml(quote, input.clients, input.properties, 'pdf')
+      const quoteHtml = buildQuotePrintDocumentHtml(quote, input.clients, input.properties, issuerProfile, 'pdf')
       entries.push(makeTextEntry(`${rootFolder}/${exportSectionPaths.quotes}/documentos/${fileName}`, quoteHtml))
       return [
         quote.display_code ?? quote.id,

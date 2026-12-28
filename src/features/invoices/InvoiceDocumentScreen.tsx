@@ -11,6 +11,7 @@ import { useInvoiceDocumentLines } from './useInvoiceDocumentLines'
 import { openInvoiceDocumentOutput } from '../documents/documentOutputRuntime'
 import { getInvoiceDocumentTitle } from './openInvoicePrintWindow'
 import { useToast } from '../../shared/toasts/useToast'
+import { useIssuerProfile } from '../documents/useIssuerProfile'
 
 interface InvoiceDocumentScreenProps {
   invoice: InvoiceListItem
@@ -36,10 +37,11 @@ export function InvoiceDocumentScreen({
     isLoadingLines,
     linesError,
   } = useInvoiceDocumentLines(invoice)
+  const issuer = useIssuerProfile()
   const documentTitle = useMemo(() => getInvoiceDocumentTitle(hydratedInvoice), [hydratedInvoice])
 
   async function handleOutput(intent: 'print' | 'pdf') {
-    if (isLoadingLines || linesError || isOpeningOutput) {
+    if (isLoadingLines || linesError || issuer.isLoading || issuer.error || !issuer.profile || isOpeningOutput) {
       return
     }
 
@@ -47,7 +49,7 @@ export function InvoiceDocumentScreen({
     setOutputError(null)
 
     try {
-      const result = await openInvoiceDocumentOutput(hydratedInvoice, intent)
+      const result = await openInvoiceDocumentOutput(hydratedInvoice, intent, issuer.profile)
       if (result === 'cancelled') {
         return
       }
@@ -87,20 +89,20 @@ export function InvoiceDocumentScreen({
         onShare={handleShare}
         onPrint={handlePrint}
         onSavePdf={handleSavePdf}
-        isOutputDisabled={isLoadingLines || Boolean(linesError)}
+        isOutputDisabled={isLoadingLines || Boolean(linesError) || issuer.isLoading || Boolean(issuer.error)}
         isOutputBusy={isOpeningOutput}
       >
         {outputError ? (
           <DSErrorState title="No se pudo abrir el documento" description={outputError} />
-        ) : isLoadingLines ? (
+        ) : isLoadingLines || issuer.isLoading ? (
           <DSLoadingState
-            title="Cargando lineas de factura"
-            description="Preparando la vista previa con los conceptos reales."
+            title="Preparando la factura"
+            description="Cargando los conceptos y la configuración segura del emisor."
           />
-        ) : linesError ? (
-          <DSErrorState title="No se pudieron cargar las lineas" description={linesError} />
+        ) : linesError || issuer.error || !issuer.profile ? (
+          <DSErrorState title="No se pudo preparar la factura" description={linesError ?? issuer.error ?? 'Falta la configuración segura del emisor.'} />
         ) : (
-          <InvoiceDocumentA4 invoice={hydratedInvoice} variant="embedded" />
+          <InvoiceDocumentA4 invoice={hydratedInvoice} issuerProfile={issuer.profile} variant="embedded" />
         )}
       </DocumentScreenFrame>
     </>

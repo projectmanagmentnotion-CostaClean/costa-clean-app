@@ -1,5 +1,6 @@
 ﻿import { renderToStaticMarkup } from 'react-dom/server'
 import type { QuoteListItem } from './types'
+import type { IssuerProfile } from '../documents/issuerProfile'
 import type { ClientListItem } from '../clients/types'
 import type { PropertyListItem } from '../properties/types'
 import { QuoteDocumentA4 } from './QuoteDocumentA4'
@@ -44,12 +45,14 @@ export function buildQuotePrintDocumentHtml(
   quote: QuoteListItem,
   clients: ClientListItem[],
   properties: PropertyListItem[],
+  issuerProfile: IssuerProfile,
   intent: QuoteOutputIntent = 'print',
 ) {
   const documentTitle = getQuoteDocumentTitle(quote, clients)
   const markup = renderToStaticMarkup(
     <QuoteDocumentA4
       quote={quote}
+      issuerProfile={issuerProfile}
       clients={clients}
       properties={properties}
       variant="print"
@@ -84,6 +87,7 @@ export function openQuotePrintWindow(
   quote: QuoteListItem,
   clients: ClientListItem[],
   properties: PropertyListItem[],
+  issuerProfile: IssuerProfile,
   intent: QuoteOutputIntent = 'print',
 ) {
   const printWindow = window.open('', '_blank', 'width=1100,height=1400')
@@ -92,7 +96,7 @@ export function openQuotePrintWindow(
     return false
   }
 
-  const html = buildQuotePrintDocumentHtml(quote, clients, properties, intent)
+  const html = buildQuotePrintDocumentHtml(quote, clients, properties, issuerProfile, intent)
 
   printWindow.document.open()
   printWindow.document.write(html)

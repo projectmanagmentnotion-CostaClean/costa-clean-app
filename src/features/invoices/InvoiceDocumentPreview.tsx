@@ -8,6 +8,7 @@ import '../documents/documentSurfaceStyles'
 import { DocumentThumbnail } from '../documents/DocumentThumbnail'
 import { InvoiceDocumentA4 } from './InvoiceDocumentA4'
 import { useInvoiceDocumentLines } from './useInvoiceDocumentLines'
+import { useIssuerProfile } from '../documents/useIssuerProfile'
 
 interface InvoiceDocumentPreviewProps {
   invoice: InvoiceListItem | null
@@ -47,6 +48,7 @@ function InvoiceDocumentPreviewContent({
     isLoadingLines,
     linesError,
   } = useInvoiceDocumentLines(invoice)
+  const issuer = useIssuerProfile()
 
   return (
     <section className="data-section cc-doc-preview-panel cc-doc-preview-panel--invoice">
@@ -63,15 +65,15 @@ function InvoiceDocumentPreviewContent({
 
       <div className="cc-doc-preview-panel__viewport">
         <DocumentThumbnail>
-          {isLoadingLines ? (
+          {isLoadingLines || issuer.isLoading ? (
             <DSLoadingState
-              title="Cargando lineas de factura"
-              description="Preparando la vista previa con los conceptos reales."
+              title="Preparando la factura"
+              description="Cargando los conceptos y la configuración segura del emisor."
             />
-          ) : linesError ? (
-            <DSErrorState title="No se pudieron cargar las lineas" description={linesError} />
+          ) : linesError || issuer.error || !issuer.profile ? (
+            <DSErrorState title="No se pudo preparar la factura" description={linesError ?? issuer.error ?? 'Falta la configuración segura del emisor.'} />
           ) : (
-            <InvoiceDocumentA4 invoice={hydratedInvoice} variant="embedded" />
+            <InvoiceDocumentA4 invoice={hydratedInvoice} issuerProfile={issuer.profile} variant="embedded" />
           )}
         </DocumentThumbnail>
       </div>

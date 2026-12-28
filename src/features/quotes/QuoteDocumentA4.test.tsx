@@ -5,6 +5,14 @@ import type { PropertyListItem } from '../properties/types'
 import { QuoteDocumentA4 } from './QuoteDocumentA4'
 import type { QuoteListItem } from './types'
 
+const issuerProfile = {
+  legalName: 'Synthetic QA Issuer',
+  taxId: 'SYNTH-0001',
+  addressLines: ['1 Synthetic Street', '00000 QA City'],
+  paymentMethodLabel: 'Transferencia de prueba',
+  bankAccount: 'ES00 0000 0000 0000 0000 0000',
+}
+
 function buildQuote(overrides: Partial<QuoteListItem> = {}): QuoteListItem {
   return {
     id: 'quote-1',
@@ -62,6 +70,7 @@ describe('QuoteDocumentA4', () => {
     const markup = renderToStaticMarkup(
       <QuoteDocumentA4
         quote={buildQuote()}
+        issuerProfile={issuerProfile}
         clients={[buildClient()]}
         properties={[buildProperty()]}
       />,
@@ -78,6 +87,7 @@ describe('QuoteDocumentA4', () => {
     const markup = renderToStaticMarkup(
       <QuoteDocumentA4
         quote={buildQuote()}
+        issuerProfile={issuerProfile}
         clients={[buildClient({ tax_id: null, billing_address: null, phone: null, email: null })]}
         properties={[buildProperty()]}
       />,

@@ -25,6 +25,9 @@ export const expenseDocumentTypes = [
   'ticket',
   'factura',
   'recibo',
+  'nomina',
+  'seguro',
+  'cotizacion_tgss',
   'otro',
 ] as const
 
@@ -130,6 +133,7 @@ export interface ExpenseFiscalIntelligenceResponse {
 
 export interface ExpenseListItem {
   id: string
+  supplier_id?: string | null
   display_code: string | null
   expense_number?: number | null
 
@@ -205,6 +209,18 @@ export interface ExpenseUpsertInput {
 
   supplier_name: string
   supplier_tax_id?: string | null
+  supplier_master_decision?: 'CREATE_NEW' | 'LINK_EXISTING' | 'NONE'
+  supplier_id?: string | null
+  supplier_master?: {
+    legal_name?: string | null
+    trading_name?: string | null
+    tax_id?: string | null
+    contact_name?: string | null
+    email?: string | null
+    phone?: string | null
+    website?: string | null
+    address?: string | null
+  }
 
   category: ExpenseCategory | string
   subcategory?: string | null
@@ -222,6 +238,7 @@ export interface ExpenseUpsertInput {
   tax_rate?: number
   tax_amount?: number
   total?: number
+  vat_lines?: Array<{ rate: number; base: number; tax: number }>
 
   is_deductible?: boolean
   deductible_percentage?: number
@@ -270,6 +287,9 @@ export function getExpenseDocumentTypeLabel(value: string | null | undefined): s
     case 'ticket': return 'Ticket'
     case 'factura': return 'Factura'
     case 'recibo': return 'Recibo'
+    case 'nomina': return 'Nómina'
+    case 'seguro': return 'Seguro'
+    case 'cotizacion_tgss': return 'Cotización TGSS'
     case 'otro': return 'Otro'
     default: return value ?? 'Sin documento'
   }

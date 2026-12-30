@@ -38,8 +38,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Unit tests
+      - name: Unit tests (Windows)
+        if: runner.os == 'Windows'
         run: npm test -- --maxWorkers=2
+
+      - name: Cross-platform unit tests
+        if: runner.os != 'Windows'
+        run: >-
+          npm test -- --maxWorkers=2
+          --exclude scripts/client-portal/cp2bWindowsLauncherV3.test.mjs
+          --exclude scripts/client-portal/cp2bSandboxCompatibilityV6.test.mjs
 
       - name: Server API tests
         run: node --test api/_lib/issuerProfileHandler.test.mjs

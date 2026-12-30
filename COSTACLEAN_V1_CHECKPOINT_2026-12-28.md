@@ -8,7 +8,8 @@ Close CostaClean V1 safely. Keep Production protected, keep `DB_PUSH_LOCK` activ
 - Worktree: `C:\Users\USUARIO\costa-clean-app\.worktrees\crm-p0-customer-type-fix`
 - Branch: `codex/crm-p0-product-candidate`
 - Parent candidate: `e5d9fb7d43ba56ecbd5e4046a3630797f6ee5ccc`.
-- Security-remediation code commit: `38ba17ccd4142bb288ed813886e5ee529903bec4` (candidate branch; push is being completed now).
+- Security-remediation code commit: `38ba17ccd4142bb288ed813886e5ee529903bec4`.
+- Checkpoint commit: `eca096b68098fd15bce4f45c81c2a17efb1d4065`; local `HEAD` and `origin/codex/crm-p0-product-candidate` matched when resumed.
 - The code commit adds server-authenticated issuer-profile delivery, removes static issuer/bank values from invoice and quote A4 modules, wires previews and document exports, and adds endpoint/client validation tests.
 - Verification: lint PASS; build PASS; Vitest 183 files, 1,000 passed, 4 skipped; API handler `node --test` 6/6 PASS. The Windows launcher requires a worktree-local TEMP/TMP/TMPDIR and `SUPABASE_TELEMETRY_DISABLED=1` plus `SUPABASE_NO_UPDATE_NOTIFIER=1`; with those controls the full suite passes. CI workflow sets the telemetry controls. The launcher failure was environmental, not an app regression.
 - Build scan of `dist` found no files matching Spanish NIF or IBAN patterns. This scan does not prove a complete privacy audit.
@@ -22,9 +23,10 @@ Close CostaClean V1 safely. Keep Production protected, keep `DB_PUSH_LOCK` activ
 
 ## Vercel and visual QA
 
-- `.vercel/project.json` points to QA project `costa-clean-app-qa-v1` (`prj_KcET0Ik0k3YzVxpkeXnVuisza1QY`).
+- `.vercel/project.json` in this worktree points to QA project `costa-clean-app-qa-v1` (`prj_KcET0Ik0k3YzVxpkeXnVuisza1QY`).
 - Official Preview mechanism: `vercel deploy` from the QA-linked worktree, without `--prod`. CLI access in the prior session could not resolve the Vercel API; no alternate API/bypass was used.
-- No Preview has been deployed for this remediation. Browser visual certification is therefore pending. No alias, promotion, Production change, Supabase write, migration, or schema change occurred.
+- A Git-triggered Preview was observed after the branch push: deployment `dpl_Bq2qkvukTUcNhtsUXtF7XohYemX3`, commit `eca096b68098fd15bce4f45c81c2a17efb1d4065`, state `READY`, with `target: null`, under Vercel project `costa-clean-app` (`prj_SjR3KtjAoBMhP5foigsyCEmxHojh`), not the QA project. It has a branch alias. Do not treat it as QA evidence or use it for visual certification. No Production target/promotion was reported. QA project lookup returned no deployment for this commit. Browser visual certification is pending.
+- The exact commit's GitHub Verify run had `windows-latest` SUCCESS and `ubuntu-latest` FAILURE in two Windows sandbox/command-shim test files; the remaining Linux unit tests, lint, and Windows job passed. A local workflow-only correction is being prepared so those Windows-specific harness proofs run on the Windows matrix job while Linux still runs the rest of the full unit suite. No application behavior or versioned harness artifact is changed.
 
 ## Browser-to-RPC QA preparation
 
@@ -42,8 +44,8 @@ Close CostaClean V1 safely. Keep Production protected, keep `DB_PUSH_LOCK` activ
 
 ## Next actions
 
-1. Get one bundled owner response to the legal questionnaire: editorial baseline; identity/contact verification; legal basis and separate privacy acknowledgment vs optional marketing; proof/exceptions for 12-month deletion; processors/transfers/cookies inventory; counsel review of distance contracting/withdrawal/complaints; final editorial approval and separate publication authorization.
-2. Owner verifies the issuer details privately and configures the branch-specific Preview variables without sharing values in chat. Check active Preview access before storing personal/fiscal/banking details.
-3. Deploy the exact candidate only through the official Vercel Preview workflow. Verify deployment SHA and SSO, then complete visual QA at required viewports.
-4. Obtain separate exact QA synthetic-write approval before browser-to-RPC submits. Keep `DB_PUSH_LOCK` active; do not rerun migrations.
-5. Do not merge or publish. Production remains untouched.
+1. Commit and push the Linux/Windows CI job-scope correction; confirm Verify SUCCESS on the exact new SHA for both matrix jobs.
+2. Obtain approval before creating a new Preview from the exact candidate in the QA project. Use the official Vercel Preview workflow, then verify deployment SHA and SSO and complete visual QA at required viewports. Do not use the Git-triggered Preview in the non-QA project as QA evidence.
+3. Get one bundled owner response to the legal questionnaire: editorial baseline; identity/contact verification; legal basis and separate privacy acknowledgment vs optional marketing; proof/exceptions for 12-month deletion; processors/transfers/cookies inventory; counsel review of distance contracting/withdrawal/complaints; final editorial approval and separate publication authorization.
+4. Owner verifies the issuer details privately and configures branch-specific Preview variables without sharing values in chat. Check active Preview access before storing personal/fiscal/banking details.
+5. Obtain separate exact QA synthetic-write approval before browser-to-RPC submits. Keep `DB_PUSH_LOCK` active; do not rerun migrations. Do not merge or publish. Production remains untouched.

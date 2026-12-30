@@ -32,3 +32,11 @@ Considerar una recomendación de QA: separar fallos funcionales de fallos de har
 Pendiente de revisión independiente. No se creó PR al repositorio de framework ni se publicó ningún cambio.
 
 Commit local de remediación: `38ba17ccd4142bb288ed813886e5ee529903bec4`.
+
+## Seguimiento de CI tras el push
+
+Al reabrir el checkpoint, el remoto coincidía con `eca096b68098fd15bce4f45c81c2a17efb1d4065`. GitHub Verify mostró Windows SUCCESS y Ubuntu FAILURE en `cp2bWindowsLauncherV3.test.mjs` y `cp2bSandboxCompatibilityV6.test.mjs`; el fallo de Ubuntu se debía a ejecutar pruebas del lanzador Windows (`.cmd` y rutas Windows) en un host Linux. Los demás tests de Linux, lint y el job Windows pasaron.
+
+La corrección se limita al workflow: el job Windows conserva la suite completa; el job Linux ejecuta la suite y excluye solo esos dos archivos, que siguen ejecutándose en cada matriz Windows. Validación local de la orden Linux: 181 archivos aprobados, 975 tests aprobados y 3 omitidos. `npm run lint` y `npm run build` pasan. Falta commit/push y verificación del nuevo SHA en ambos jobs.
+
+El push anterior generó automáticamente `dpl_Bq2qkvukTUcNhtsUXtF7XohYemX3` en el proyecto Vercel `costa-clean-app`, no en el proyecto QA del worktree. Está READY con `target: null` y alias de rama; no se usa como evidencia QA ni se promociona. La consulta del proyecto QA no encontró deployment de ese SHA. No hubo cambios a Production ni Supabase.

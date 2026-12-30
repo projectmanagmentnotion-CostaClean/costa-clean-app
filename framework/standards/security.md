@@ -1,0 +1,5 @@
+# Seguridad y privacidad
+Modelo de amenazas proporcional. Autenticación no equivale a autorización: aprobación y membresía explícitas; mínimo privilegio; RLS/ACL y pruebas negativas reales por rol y no miembro.
+Validar entradas en servidor, rate limits, protección CSRF según arquitectura, CORS restringido, secretos nunca en cliente/Git/logs. Buckets privados, MIME/tamaño reales, URLs firmadas y caducidad. Pagos: TEST separado, importe calculado en servidor, firma webhook, idempotencia y conciliación.
+Inventario de datos, finalidad, retención, eliminación, proveedores, consentimiento y textos legales; revisión profesional cuando corresponda. No enviar analítica ni atribución server-side sin base válida. No asumir que ocultar UI protege datos.
+OAuth: redirect URIs, dominios, branding, scopes mínimos, sesiones y estado de publicación. QA sintético, sin PII real, limpieza verificada de registros dependientes y objetos. Logs redactados; auditoría de cambios sensibles. Backups, restauración y rollback documentados.

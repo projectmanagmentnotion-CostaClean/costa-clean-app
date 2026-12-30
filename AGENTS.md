@@ -178,3 +178,21 @@ For V3 quality or release gates, invoke the profiles manually in this order and 
 7. `bug-root-cause-investigator` for reproducible failures and `pr-quality-gate` as an independent final review.
 
 Every profile must read this file and the mandatory documents before acting. A missing baseline, unexecuted check, infrastructure limitation or absent Stitch evidence must remain explicit; it is never converted into PASS by assumption.
+
+## Digital Development Framework — additive adoption (v1.0.0)
+
+This project adopts **Digital Development Framework v1.0.0**, pinned to master Git tag `v1.0.0` (commit `df9c6e538421b394cfe3b33206957ae1614935fa`). Source: `projectmanagmentnotion-CostaClean/digital-development-framework`. Upstream `main` advertises 1.1.0 without a verified stable tag: it is **not** automatically adopted. Review `framework/CHANGELOG.md` before an explicitly approved upgrade.
+
+**Precedence:** all existing sections of this AGENTS.md remain fully operative and take priority over the additive framework. In particular retain the eight mandatory reads, Stitch design source of truth, mobile-first/QA viewports, agent routing, density rules, authorization and release gates. Read `docs/DIGITAL_DEVELOPMENT_FRAMEWORK.md`, `framework/FEEDBACK.md` and relevant `framework/standards/*.md` as supplemental guidance; do not introduce a parallel agent system.
+
+**Costa Clean contract:** preserve signed, consent-aware and idempotent public Web intake → Leads → Clients/Properties → Quotes/PDF → authorized proposal delivery → client decision → Jobs → Invoices/Payments. Protect fiscal logic, invoice statuses, permissions and personal data. A mail draft, mock request or local test is never evidence of a real delivered proposal.
+
+**Security:** use separated QA/Preview/Production, least-privilege RLS/ACL and negative tests, server-only secrets, private Storage, signed PDF URL limitations, data retention and exact synthetic-fixture cleanup. `docs/DB_PUSH_LOCK.md` **remains active**; no workaround with manual SQL, direct metadata repair, `db push`, baseline rewrite or Production access without the documented gates and explicit authorization. Never treat a disposable local PostgreSQL proof as Supabase QA runtime certification.
+
+**Specialist routing:** select existing project agents manually (supabase-guardian, security-privacy-auditor, business-rules-test-engineer, qa-e2e-specialist, documentation-roadmap, pr-quality-gate, and release-deployment-guardian as relevant). The implementer never self-approves. Project-specific Stitch and UX safeguards always prevail over generic framework design suggestions.
+
+**Evidence and autonomy:** report SHA, environment, commands, actual results and constraints as PASS / FAIL / BLOCKED / NOT_VERIFIED / N/A, distinguishing static, local, QA and Production results. Do not repeat already valid proofs absent a material change. New remote writes, migration repairs, push/Preview as applicable, merges, Production, real email and costs need exact existing authorization gates.
+
+**Continuous learning active:** after each development block, including a no-change/blocked block, create a local retrospective using `python scripts/lesson.py <slug> --phase "<phase>"`, or manually follow the template in `framework/FEEDBACK.md` when Python is unavailable. Save to `docs/lessons/`; write “no transferable learning” when appropriate. Before proposing upstream learning, anonymize all customer, project and credential details; distinguish evidence from hypotheses, check for duplicates and propose exact standards/template/tests modifications. Open a reviewed **draft PR to the private master only after separate authorization**; never synchronize data automatically.
+
+**Continuation checkpoint (2026-12-05):** continue the existing migration-history reconciliation gate (QA has 114 entries and the old verifier is obsolete); focus on missing source mapping and `role_scoped_expense_receipt_access`. The quote-email backend candidate is locally verified but blocked from QA by DB_PUSH_LOCK. Do not reinitialize Discovery, apply the quote-email migration, turn on automatic sending or alter production as a side effect of framework adoption.
